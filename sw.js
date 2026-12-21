@@ -1,8 +1,13 @@
 // Service worker: keeps the app itself (pages, scripts, decoder) on the phone, so it opens
 // without connection. Answers of the API are never stored here: requests to other addresses and
 // everything that is not a plain GET are left alone.
+//
+// Updates: raise VERSION with every change to the app. The browser fetches sw.js at every start of
+// the app (main.js registers it with updateViaCache 'none'); a changed sw.js installs, loads the
+// whole new shell into a new cache, takes over and deletes the old cache. Besides that every file
+// is fetched fresh from the site whenever there is connection, so an update is seen at once.
 
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = 'voorraadtelling-' + VERSION;
 const SHELL = [
   './',
@@ -11,6 +16,7 @@ const SHELL = [
   'css/app.css',
   'icons/icon-192.png',
   'icons/icon-512.png',
+  'icons/icon-maskable-512.png',
   'icons/apple-touch-icon.png',
   'js/main.js',
   'js/acties.js',
@@ -27,6 +33,7 @@ const SHELL = [
   'js/xlsx.js',
   'js/screens/artikel.js',
   'js/screens/controle.js',
+  'js/screens/koppelen.js',
   'js/screens/lijst.js',
   'js/screens/locatie.js',
   'js/screens/scannen.js',
@@ -37,7 +44,8 @@ const SHELL = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache: 'reload' skips the browser's own HTTP cache, so the new cache never gets an older file
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {

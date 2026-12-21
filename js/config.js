@@ -53,6 +53,22 @@ export function readSetupFragment(hash) {
   }
 }
 
+/**
+ * Read a koppelcode as it was scanned (QR code) or pasted: the whole koppellink, "setup=<code>",
+ * or only <code>. Gives the same result as readSetupFragment, so the checks are the same as for
+ * the link: {u, k, s}, null for empty input, or {error} when it is not a valid code.
+ * The code itself is in .code, so the caller can hand it to the link route unchanged.
+ */
+export function readKoppelcode(input) {
+  const s = String(input === null || input === undefined ? '' : input).replace(/\s+/g, '');
+  if (!s) return null;
+  const m = /(?:^|[#?&])setup=([^#&]+)/.exec(s);
+  const code = m ? m[1] : s;
+  if (!/^[A-Za-z0-9_%-]+={0,2}$/.test(code)) return { error: true };
+  const r = readSetupFragment('#setup=' + code);
+  return r.error ? r : { ...r, code };
+}
+
 export const getApi = () => get(K.api);
 export const setApi = (cfg) => { set(K.api, { u: cfg.u, k: cfg.k, s: cleanName(cfg.s) }); sysName = null; };
 

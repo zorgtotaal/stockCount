@@ -16,9 +16,9 @@ export class ApiError extends Error {
 export function errorText(err) {
   if (!(err instanceof ApiError)) return 'Er ging iets mis in de app. Herlaad de pagina en probeer het opnieuw.';
   switch (err.kind) {
-    case 'koppeling': return 'Deze telefoon is nog niet gekoppeld. Open de koppellink die je hebt gekregen.';
+    case 'koppeling': return 'Deze telefoon is nog niet gekoppeld. Koppel hem met de koppelcode of de koppellink.';
     case 'verbinding': return 'Geen verbinding. Controleer de wifi of het mobiele internet.';
-    case 'sleutel': return 'De sleutel van deze telefoon klopt niet. Open de koppellink opnieuw.';
+    case 'sleutel': return 'De sleutel van deze telefoon klopt niet. Koppel de telefoon opnieuw.';
     default:
       if (err.code === 'bezig') return 'Er wordt op dit moment al verstuurd. Wacht tot dat klaar is.';
       if (err.code === 'verlopen') return 'Deze controle is verlopen: hij is ouder dan 30 minuten of er is een nieuwere. Maak de controle opnieuw.';

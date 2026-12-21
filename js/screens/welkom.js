@@ -50,6 +50,7 @@ export function mount(root) {
     h('div', { class: 'row between' },
       h('button', { class: 'link', 'data-t': 'herladen', onclick: reload }, 'Gegevens opnieuw laden'),
       h('span', { class: 'small muted' }, 'Toestel ' + cfg.getToestel())),
+    h('a', { class: 'link', href: '#/koppelen', 'data-t': 'opnieuw-koppelen' }, 'Telefoon opnieuw koppelen'),
   ));
 
   function renderStatus() {
@@ -67,7 +68,8 @@ export function mount(root) {
       dot = h('div', { class: 'spin' }); title = 'Verbinding maken'; sub = S.artState === 'laden' ? 'Artikelen laden…' : 'Even geduld…';
     }
     put(status, dot, h('div', { class: 'grow' }, h('div', { class: 'title' }, title), h('div', { class: 'small muted' }, sub)),
-      retry ? h('button', { class: 'btn auto compact', 'data-t': 'opnieuw', onclick: () => connect() }, 'Opnieuw') : null);
+      S.net === 'sleutel' ? h('a', { class: 'btn auto compact', 'data-t': 'koppelen', href: '#/koppelen' }, 'Koppelen')
+        : retry ? h('button', { class: 'btn auto compact', 'data-t': 'opnieuw', onclick: () => connect() }, 'Opnieuw') : null);
   }
 
   function renderCam() {

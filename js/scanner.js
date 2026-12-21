@@ -3,35 +3,41 @@
 // Decoder: the BarcodeDetector of the browser when it exists and knows our barcode types
 // (Android Chrome), otherwise the bundled decoder in /vendor (iPhone Safari and others).
 // Adding "?decoder=wasm" to the address forces the bundled decoder, for testing.
+// The barcode types for counting are below; the koppel screen asks for QR codes only (QR_FORMATS).
 
 const FORMATS = ['ean_13', 'ean_8', 'code_128', 'upc_a', 'upc_e', 'itf', 'code_39'];
+export const QR_FORMATS = ['qr_code'];
 const SAME_CODE_MS = 1500;   // the same barcode is ignored until it has been out of view this long
 const SCAN_EVERY_MS = 120;
 const MAX_WIDTH = 1280;      // frames are scaled down to this width before decoding
 
-let detectorPromise = null;
+const detectors = new Map();
 
-/** Resolves {kind: 'native' | 'wasm', detect(source)}. */
-export function getDetector() {
-  if (detectorPromise) return detectorPromise;
-  detectorPromise = (async () => {
+/** Resolves {kind: 'native' | 'wasm', detect(source)} for the given barcode types. */
+export function getDetector(wanted = FORMATS) {
+  const key = wanted.join(',');
+  if (detectors.has(key)) return detectors.get(key);
+  // the browser's own detector is used only when it knows the types that matter most
+  const needed = wanted.includes('ean_13') ? ['ean_13', 'code_128'] : wanted;
+  const promise = (async () => {
     const forceWasm = new URLSearchParams(location.search).get('decoder') === 'wasm';
     if (!forceWasm && 'BarcodeDetector' in window) {
       try {
         const supported = await window.BarcodeDetector.getSupportedFormats();
-        const formats = FORMATS.filter((f) => supported.includes(f));
-        if (formats.includes('ean_13') && formats.includes('code_128')) {
+        const formats = wanted.filter((f) => supported.includes(f));
+        if (needed.every((f) => formats.includes(f))) {
           const d = new window.BarcodeDetector({ formats });
           return { kind: 'native', detect: (src) => d.detect(src) };
         }
       } catch (e) { /* fall through to the bundled decoder */ }
     }
     const mod = await import('../vendor/barcode-detector.js');
-    const d = new mod.BarcodeDetector({ formats: FORMATS });
+    const d = new mod.BarcodeDetector({ formats: wanted });
     return { kind: 'wasm', detect: (src) => d.detect(src) };
   })();
-  detectorPromise.catch(() => { detectorPromise = null; });
-  return detectorPromise;
+  detectors.set(key, promise);
+  promise.catch(() => { detectors.delete(key); });
+  return promise;
 }
 
 export const cameraAvailable = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
@@ -67,10 +73,12 @@ export class CameraScanner {
   /**
    * video: the <video> element that shows the picture.
    * onCode(code, format): called for every accepted barcode.
+   * formats: the barcode types to look for (default: the types used for counting).
    */
-  constructor(video, onCode) {
+  constructor(video, onCode, { formats = FORMATS } = {}) {
     this.video = video;
     this.onCode = onCode;
+    this.formats = formats;
     this.stream = null;
     this.track = null;
     this.timer = 0;
@@ -106,7 +114,7 @@ export class CameraScanner {
     }
     this.torchSupported = !!caps.torch;
 
-    const detector = await getDetector();
+    const detector = await getDetector(this.formats);
     if (this.stream !== stream) return; // stopped while the decoder was loading
     this.kind = detector.kind;
     this.detector = detector;

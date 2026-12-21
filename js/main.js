@@ -1,4 +1,4 @@
-// Start of the app: link the phone (setup link), load what is cached, show the right screen.
+// Start of the app: link the phone (setup link or koppelcode), load what is cached, show the right screen.
 
 import { h, nf, plural, confirmDialog, alertDialog, fill } from './ui.js';
 import * as cfg from './config.js';
@@ -7,6 +7,7 @@ import { S, subscribe, loadLocal, start, pendingCount, clearCaches } from './sto
 import { parseRoute } from './nav.js';
 import { unlockAudio } from './sound.js';
 import * as welkom from './screens/welkom.js';
+import * as koppelen from './screens/koppelen.js';
 import * as startScreen from './screens/start.js';
 import * as locatie from './screens/locatie.js';
 import * as scannen from './screens/scannen.js';
@@ -26,7 +27,17 @@ const SCREENS = {
   artikel: artikel.mount,
   controle: mountControle,
   afsluiten: mountAfsluiten,
+  koppelen: (root) => koppelen.mount(root, { linked: true, onCode: useKoppelcode }),
 };
+
+/**
+ * A koppelcode from the koppel screen (scanned or pasted) takes the same route as the koppellink:
+ * put it in the address as "#setup=<code>" and start again, so boot() checks and stores it.
+ */
+function useKoppelcode(code) {
+  history.replaceState(null, '', location.pathname + location.search + '#setup=' + code);
+  location.reload();
+}
 
 let cleanup = null;
 let linked = false;
@@ -42,7 +53,7 @@ function render() {
   if (cleanup) { try { cleanup(); } catch (e) { console.error(e); } cleanup = null; }
   const route = parseRoute(location.hash);
   let name = route.name in SCREENS ? route.name : '';
-  if (!cfg.getNaam().trim()) name = 'welkom'; // first of all: who is counting
+  if (!cfg.getNaam().trim() && name !== 'koppelen') name = 'welkom'; // first of all: who is counting
   window.scrollTo(0, 0);
   try {
     cleanup = SCREENS[name](app, route) || null;
@@ -83,7 +94,7 @@ async function boot() {
     history.replaceState(null, '', location.pathname + location.search);
     const old = cfg.getApi();
     if (setup.error) {
-      if (!old) { message('Voorraadtelling', 'De koppellink is niet compleet. Open de link opnieuw, of vraag een nieuwe.'); return; }
+      if (!old) { koppelen.mount(app, { melding: 'De koppellink is niet compleet. Scan of plak de koppelcode, of open de link opnieuw.', onCode: useKoppelcode }); return; }
       await alertDialog({ title: 'De koppellink is niet compleet', text: 'De telefoon blijft gekoppeld zoals hij was.' });
     } else if (old && old.u !== setup.u) {
       const ok = await confirmDialog({
@@ -98,9 +109,9 @@ async function boot() {
     if (cfg.getApi()) history.replaceState(null, '', location.pathname + location.search + '#/welkom');
   }
 
-  // 2. Not linked: show only the neutral message.
+  // 2. Not linked: the koppel screen (scan or paste the koppelcode). Nothing is sent anywhere.
   if (!cfg.getApi()) {
-    message('Voorraadtelling', errorText(new ApiError('koppeling')));
+    koppelen.mount(app, { onCode: useKoppelcode });
     return;
   }
   linked = true;
@@ -130,7 +141,9 @@ window.addEventListener('error', () => {
 });
 
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+  // updateViaCache 'none': the browser always asks the site for a new sw.js, so a new version of the
+  // app is noticed at the next start (see sw.js for how the files are then replaced).
+  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {}); });
 }
 
 boot().catch((e) => {
