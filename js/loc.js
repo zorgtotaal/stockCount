@@ -1,0 +1,29 @@
+// Warehouse location codes: a letter, a dot and three or four two-digit parts, e.g. A.11.01.03.02.
+
+export const SHOWROOM = 'SHOWROOM';
+export const NO_LOC = '-';
+
+const RE = /^([AB])\.(\d{2})\.(\d{2})\.(\d{2})(?:\.(\d{2}))?$/;
+
+/** "A.11.01.03.02" -> {letter: 'A', parts: [11, 1, 3, 2]}; the last part is null in a three-part code. */
+export function parseLoc(code) {
+  const m = RE.exec(code || '');
+  if (!m) return null;
+  return { letter: m[1], parts: [Number(m[2]), Number(m[3]), Number(m[4]), m[5] === undefined ? null : Number(m[5])] };
+}
+
+const pad = (n) => String(n).padStart(2, '0');
+
+export function formatLoc({ letter, parts }) {
+  return letter + '.' + parts.filter((p) => p !== null).map(pad).join('.');
+}
+
+/** The next compartment: last part + 1. Returns null when there is no next one. */
+export function nextLoc(code) {
+  const p = parseLoc(code);
+  if (!p) return null;
+  const i = p.parts[3] === null ? 2 : 3;
+  if (p.parts[i] >= 99) return null;
+  p.parts[i] += 1;
+  return formatLoc(p);
+}

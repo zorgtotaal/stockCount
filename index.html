@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#F4F6EF">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Telling">
+<meta name="format-detection" content="telephone=no">
+<!-- Only this site itself and the linked API (any https address, or localhost for testing) may be reached. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Voorraadtelling</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="melding" class="melding" hidden></div>
+<div id="app">
+  <div class="screen">
+    <div><h1>Voorraadtelling</h1><p class="sub" id="laadtekst">Bezig met laden…</p></div>
+    <noscript><p>Deze pagina werkt alleen als JavaScript aan staat.</p></noscript>
+  </div>
+</div>
+<div id="lagen"></div>
+<script type="module" src="js/main.js"></script>
+<script nomodule src="js/oud.js"></script>
+</body>
+</html>
