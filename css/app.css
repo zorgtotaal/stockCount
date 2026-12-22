@@ -13,6 +13,8 @@
   --camera: #20261A;
   --red: #A3271B;
   --red-bg: #FBE4E0;
+  --blue: #1D4E89;
+  --blue-bg: #E2ECF8;
 }
 
 * { box-sizing: border-box; }
@@ -100,6 +102,7 @@ h1.small { font-size: 22px; line-height: 1.25; }
   font-size: 15px; font-weight: 600; color: var(--accent);
   text-decoration: underline; background: none; border: 0; padding: 0;
 }
+.link.slim { font-size: 14px; margin: -14px 0; }
 .link.tight { font-size: 14px; margin-top: -22px; margin-bottom: -12px; align-self: flex-start; }
 
 .field {
@@ -199,6 +202,7 @@ h1.small { font-size: 22px; line-height: 1.25; }
 }
 .camera.hit .frame { border-color: #A9D34A; }
 .camera.miss .frame { border-color: #F08A7C; }
+.camera.check .frame { border-color: #7DB4F5; }
 .camera .cam-btn {
   position: absolute; bottom: 8px; min-width: 44px; min-height: 44px; padding: 0 12px;
   border-radius: 22px; border: 1px solid rgba(255, 255, 255, .6);
@@ -265,6 +269,31 @@ h1.small { font-size: 22px; line-height: 1.25; }
   font-variant-numeric: tabular-nums;
 }
 
+.keys { display: flex; gap: 8px; margin-top: 10px; }
+.key { flex: 1 1 0; min-width: 0; background: #FFFFFF; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+.key .t { font-size: 12px; color: var(--muted); }
+.key .v { font-size: 18px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.place { font-size: 15px; margin-top: 8px; color: var(--orange-ink); }
+.btn.wipe { color: var(--red); }
+
+/* ---------- check mode: a finished article, nothing counts (blue, used nowhere else) ---------- */
+.card.check { border: 3px solid var(--blue); background: var(--blue-bg); }
+.checkpanel { display: flex; flex-direction: column; gap: 12px; background: var(--blue-bg); color: var(--blue); border-radius: 12px; }
+.screen > .col > .checkpanel { border: 3px solid var(--blue); padding: 13px; }
+.checkpanel .bannr { background: var(--blue); color: #FFFFFF; font-size: 18px; font-weight: 700; text-align: center; padding: 12px; border-radius: 8px; }
+.checkpanel .huge { font-size: 64px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.checkpanel .where { text-align: right; font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
+.btn.reopen { background: #FFFFFF; color: var(--blue); border: 2px solid var(--blue); min-height: 52px; font-size: 17px; }
+
+/* ---------- switch ---------- */
+.card.switch { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 12px 16px; min-height: 64px; }
+.card.switch .title, .card.switch .small { display: block; }
+.switch .knob { width: 52px; height: 32px; border-radius: 16px; background: #A9B19C; flex: none; position: relative; }
+.switch .knob::after { content: ''; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 13px; background: #FFFFFF; transition: transform .15s; }
+.switch.on { border-color: var(--accent); background: var(--green); }
+.switch.on .knob { background: var(--accent); }
+.switch.on .knob::after { transform: translateX(20px); }
+
 /* ---------- control and closing ---------- */
 .tbl { width: 100%; border-collapse: collapse; }
 .tbl th { padding: 10px 12px; font-size: 12px; text-align: left; color: var(--muted); border-bottom: 1px solid var(--line); font-weight: 700; }
@@ -327,6 +356,7 @@ label.card { min-height: 60px; cursor: pointer; font-size: 15px; }
 }
 .dialog h2 { margin: 0; font-size: 19px; line-height: 1.25; }
 .dialog p { margin: 0; font-size: 15px; line-height: 1.4; }
+.dialog .sum { background: var(--bg); border-radius: 10px; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; font-size: 16px; }
 .toast {
   position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%);
   z-index: 60; background: var(--ink); color: #FFFFFF; font-size: 14px; font-weight: 600;

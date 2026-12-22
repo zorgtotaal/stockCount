@@ -1,7 +1,16 @@
 // Warehouse location codes: a letter, a dot and three or four two-digit parts, e.g. A.11.01.03.02.
 
 export const SHOWROOM = 'SHOWROOM';
-export const NO_LOC = '-';
+export const WERKPLAATS = 'WERKPLAATS';
+export const NO_LOC = '-';        // counted without a location; sent to the API as an empty location
+
+/** One spelling per location. The former location WINKEL is part of SHOWROOM. */
+export function normLoc(loc) {
+  const s = String(loc === null || loc === undefined ? '' : loc).trim();
+  const u = s.toUpperCase();
+  if (u === 'WINKEL') return SHOWROOM;
+  return u === SHOWROOM || u === WERKPLAATS ? u : s;
+}
 
 const RE = /^([AB])\.(\d{2})\.(\d{2})\.(\d{2})(?:\.(\d{2}))?$/;
 

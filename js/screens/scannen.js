@@ -1,14 +1,16 @@
 // Scan screen: camera, Bluetooth scanner and typed barcodes all end up in handleCode().
 
-import { h, clear, nf, toast, promptDialog, dialogOpen, locLabel, fill, put } from '../ui.js';
+import { h, clear, nf, toast, promptDialog, dialogOpen, locLabel, howMany, fill, put } from '../ui.js';
+import { NO_LOC } from '../loc.js';
+import { checkPanel } from '../checkmode.js';
 import * as cfg from '../config.js';
 import {
   subscribe, lookupCode, addCount, setCount, countAt, locsOf, totalOf, statusOf, noteOf, setNote,
-  setHeropen, addUnknown, takesPart,
+  addUnknown, takesPart,
 } from '../store.js';
 import { CameraScanner, cameraAvailable } from '../scanner.js';
 import { listenForScanner } from '../wedge.js';
-import { beepOk, beepUnknown, beepChoose, unlockAudio } from '../sound.js';
+import { beepOk, beepCheck, beepUnknown, beepChoose, unlockAudio } from '../sound.js';
 import { markKlaar } from '../acties.js';
 import { go, takePendingScan } from '../nav.js';
 
@@ -16,7 +18,7 @@ export function mount(root) {
   const loc = cfg.getLocatie();
   if (!loc) { go('locatie', { replace: true }); return undefined; }
 
-  // card: null | {kind: 'art', a, code, undone} | {kind: 'kies', code, list} | {kind: 'onbekend', code, aantal}
+  // card: null | {kind: 'art', a, code, undone, checked} (checked: scanned in check mode, not counted) | {kind: 'kies', code, list} | {kind: 'onbekend', code, aantal}
   //       | {kind: 'bewaard', code}
   let card = null;
   let camState = 'uit'; // uit | start | aan | geweigerd | geen
@@ -34,7 +36,7 @@ export function mount(root) {
   fill(root, h('div', { class: 'screen' },
     h('div', { class: 'row between' },
       h('a', { class: 'link', href: '#/' }, 'Terug'),
-      h('a', { class: 'btn auto compact', href: '#/locatie', 'data-t': 'locatie' }, 'Locatie ' + locLabel(loc))),
+      h('a', { class: 'btn auto compact', href: '#/locatie', 'data-t': 'locatie' }, loc === NO_LOC ? 'Geen locatie' : 'Locatie ' + locLabel(loc))),
     camBox,
     cardHost,
     h('div', { class: 'row gap8' }, manual, h('button', { class: 'btn auto', 'data-t': 'intypen-ok', onclick: submitManual }, 'OK')),
@@ -96,10 +98,10 @@ export function mount(root) {
   }
 
   function flash(kind) {
-    camBox.classList.remove('hit', 'miss');
+    camBox.classList.remove('hit', 'miss', 'check');
     camBox.classList.add(kind);
     clearTimeout(flashTimer);
-    flashTimer = setTimeout(() => camBox.classList.remove('hit', 'miss'), 600);
+    flashTimer = setTimeout(() => camBox.classList.remove('hit', 'miss', 'check'), 600);
   }
 
   const onVisible = () => {
@@ -137,6 +139,13 @@ export function mount(root) {
   }
 
   function count(a, code) {
+    // Finished article: check mode. The scan only shows what was counted, nothing is added.
+    if (statusOf(a.id) === 'geteld') {
+      beepCheck();
+      flash('check');
+      setCard({ kind: 'art', a, code, undone: false, checked: true });
+      return;
+    }
     addCount(a, loc, 1, code);
     beepOk();
     flash('hit');
@@ -166,15 +175,30 @@ export function mount(root) {
     }
   }
 
+  function checkCard() {
+    const { a, code } = card;
+    const note = noteOf(a.id);
+    return h('div', { class: 'card check col gap12', 'data-t': 'artikelkaart', 'data-id': a.id, 'data-status': 'geteld' },
+      checkPanel(a, card.checked ? 'Deze scan is niet geteld' : ''),
+      h('div', null,
+        h('div', { class: 'art-name', 'data-t': 'kaart-naam' }, a.naam),
+        h('div', { class: 'art-sub' }, [a.artnr ? 'Art.nr. ' + a.artnr : '', a.variant, code || a.barcode].filter(Boolean).join(' · '))),
+      note ? h('div', { class: 'note-line', 'data-t': 'kaart-notitie' }, 'Notitie: ' + note) : null,
+      h('a', { class: 'btn', href: '#/artikel/' + encodeURIComponent(a.id), 'data-t': 'open-artikel' }, 'Bekijk artikel'));
+  }
+
   function artCard() {
     const { a, code } = card;
+    if (statusOf(a.id) === 'geteld') return checkCard();
     const n = countAt(a.id, loc) || 0;
     const status = statusOf(a.id);
     const others = locsOf(a.id).filter(([l, v]) => l !== loc && v > 0);
     const note = noteOf(a.id);
     return h('div', { class: 'card col gap12', 'data-t': 'artikelkaart', 'data-id': a.id, 'data-status': status },
       h('div', null,
-        h('div', { class: 'tag' + (card.undone ? ' orange' : ''), 'data-t': 'kaart-tag' }, card.undone ? 'Ongedaan gemaakt' : 'Gescand en opgeslagen'),
+        h('div', { class: 'row between' },
+          h('div', { class: 'tag' + (card.undone || card.checked ? ' orange' : ''), 'data-t': 'kaart-tag' }, card.checked ? 'Heropend: de volgende scan telt weer mee' : card.undone ? 'Ongedaan gemaakt' : 'Gescand en opgeslagen'),
+          h('a', { class: 'link slim', href: '#/artikel/' + encodeURIComponent(a.id), 'data-t': 'open-artikel' }, 'Bekijk artikel')),
         h('div', { class: 'art-name', 'data-t': 'kaart-naam' }, a.naam),
         a.artnr ? h('div', { class: 'art-nr', 'data-t': 'kaart-artnr' }, 'Art.nr. ' + a.artnr) : null,
         h('div', { class: 'art-sub' }, [a.variant, code || a.barcode].filter(Boolean).join(' · ')),
@@ -183,24 +207,20 @@ export function mount(root) {
         h('button', { class: 'sq big', 'aria-label': 'Eén minder', 'data-t': 'min', disabled: n <= 0, onclick: () => { addCount(a, loc, -1, code); } }, '−'),
         h('button', { class: 'center', style: 'background:none;border:0;padding:0;min-height:56px', 'aria-label': 'Aantal typen', 'data-t': 'aantal-typen', onclick: typeCount },
           h('div', { class: 'count-big', 'data-t': 'aantal' }, nf(n)),
-          h('div', { class: 'muted', style: 'font-size:12px' }, 'geteld op deze locatie')),
+          h('div', { class: 'muted', style: 'font-size:12px' }, loc === NO_LOC ? 'geteld zonder locatie' : 'geteld op deze locatie')),
         h('button', { class: 'sq big', 'aria-label': 'Eén meer', 'data-t': 'plus', onclick: () => { addCount(a, loc, 1, code); } }, '+')),
       h('div', { class: 'note-line' }, `In ${cfg.systeem()} staat nu: ` + nf(a.voorraad),
         others.length ? ` · ook geteld: ${others.map(([l, v]) => `${locLabel(l)} ${nf(v)}`).join(', ')} (totaal ${nf(totalOf(a.id))})` : ''),
       note ? h('div', { class: 'note-line', 'data-t': 'kaart-notitie' }, 'Notitie: ' + note) : null,
       h('div', { class: 'row gap8' },
-        h('button', { class: 'btn snug', 'data-t': 'ongedaan', disabled: card.undone, onclick: undo }, 'Ongedaan maken'),
+        h('button', { class: 'btn snug', 'data-t': 'ongedaan', disabled: card.undone || card.checked || status === 'niet', onclick: undo }, 'Ongedaan maken'),
         h('button', { class: 'btn snug', 'data-t': 'notitie', onclick: editNote }, 'Notitie')),
-      status === 'geteld'
-        ? h('div', { class: 'row between' },
-          h('div', { class: 'row gap8' }, h('div', { class: 'dot check' }, '✓'), h('div', { class: 'title' }, 'Klaar')),
-          h('button', { class: 'btn auto compact', 'data-t': 'heropen', onclick: () => setHeropen(a) }, 'Heropenen'))
-        : h('button', { class: 'btn primary', 'data-t': 'klaar', onclick: () => markKlaar(a) }, 'Klaar'),
+      h('button', { class: 'btn primary', 'data-t': 'klaar', disabled: status === 'niet', onclick: () => markKlaar(a) }, 'Klaar'),
     );
   }
 
   function undo() {
-    if (!card || card.kind !== 'art' || card.undone) return;
+    if (!card || card.kind !== 'art' || card.undone || card.checked) return;
     addCount(card.a, loc, -1, card.code);
     card.undone = true;
     renderCard();
@@ -208,7 +228,7 @@ export function mount(root) {
 
   async function typeCount() {
     const { a } = card;
-    const v = await promptDialog({ title: 'Hoeveel liggen er op ' + locLabel(loc) + '?', value: countAt(a.id, loc) || 0, number: true });
+    const v = await promptDialog({ title: howMany(loc), value: countAt(a.id, loc) || 0, number: true });
     if (v !== null) setCount(a, loc, Number(v));
   }
 
@@ -254,7 +274,7 @@ export function mount(root) {
         h('div', { class: 'art-sub' }, 'Staat niet in de artikellijst. Leg vast wat het is, dan gaat er niets verloren')),
       h('div', { class: 'row between' },
         minus,
-        h('div', { class: 'center' }, num, h('div', { class: 'muted', style: 'font-size:12px' }, 'stuks op ' + locLabel(loc))),
+        h('div', { class: 'center' }, num, h('div', { class: 'muted', style: 'font-size:12px' }, loc === NO_LOC ? 'stuks zonder locatie' : 'stuks op ' + locLabel(loc))),
         h('button', { class: 'sq big', 'aria-label': 'Eén meer', 'data-t': 'onbekend-plus', onclick: () => step(1) }, '+')),
       h('div', null, h('label', { class: 'label', for: 'wat' }, 'Wat is het?'), note),
       h('div', { class: 'row gap8' },

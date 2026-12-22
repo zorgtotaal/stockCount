@@ -68,6 +68,11 @@ export function locLabel(loc) {
   return loc;
 }
 
+/** "Hoeveel liggen er op <location>?", also when there is no location. */
+export function howMany(loc) {
+  return locLabel(loc) === 'Geen locatie' ? 'Hoeveel zijn er zonder locatie?' : 'Hoeveel liggen er op ' + locLabel(loc) + '?';
+}
+
 export function plural(n, one, many) {
   return n === 1 ? one : many;
 }
@@ -100,12 +105,14 @@ function openOverlay(build) {
 
 export function dialogOpen() { return openDialogs > 0; }
 
-/** Yes/no question. Resolves true only when the confirm button is pressed. */
-export function confirmDialog({ title, text, ok = 'Ja', cancel = 'Annuleer', danger = false }) {
+/** Yes/no question. Resolves true only when the confirm button is pressed. lines: [[label, value], ...] */
+export function confirmDialog({ title, text, lines, note, ok = 'Ja', cancel = 'Annuleer', danger = false }) {
   return openOverlay((d, close) => {
     const okBtn = h('button', { class: 'btn primary' + (danger ? ' danger' : ''), 'data-t': 'dialog-ok', onclick: () => close(true) }, ok);
     const cancelBtn = h('button', { class: 'btn', 'data-t': 'dialog-cancel', onclick: () => close(null) }, cancel);
-    d.append(h('h2', null, title), text ? h('p', null, text) : null, okBtn, cancelBtn);
+    put(d, h('h2', null, title), text ? h('p', null, text) : null,
+      lines ? h('div', { class: 'sum', 'data-t': 'dialog-regels' }, lines.map(([l, v]) => h('div', { class: 'row between' }, h('span', null, l), h('strong', null, v)))) : null,
+      note ? h('p', { class: 'muted' }, note) : null, okBtn, cancelBtn);
     return cancelBtn; // the safe choice gets the focus
   }).then((v) => v === true);
 }

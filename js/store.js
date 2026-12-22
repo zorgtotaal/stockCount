@@ -10,6 +10,7 @@
 import { api, ApiError } from './api.js';
 import * as cfg from './config.js';
 import { db } from './db.js';
+import { normLoc, SHOWROOM, WERKPLAATS, NO_LOC } from './loc.js';
 
 const POLL_MS = 20000;
 const BATCH = 200;
@@ -90,7 +91,7 @@ function setArticles(versie, kolommen, rijen) {
       barcode: String(col(r, 'barcode')).trim(),
       ean: String(col(r, 'ean')).trim(),
       voorraad: Number(col(r, 'voorraad_systeem')) || 0,
-      locatieSysteem: String(col(r, 'locatie_systeem')).trim(),
+      locatieSysteem: normLoc(col(r, 'locatie_systeem')),
     };
     a.hay = [a.naam, a.variant, a.artikelnummer, a.lev, a.barcode, a.ean].join(' ').toLowerCase();
     list.push(a);
@@ -173,7 +174,7 @@ function apply(ev) {
   switch (ev.type) {
     case 'plus':
     case 'zet': {
-      const loc = String(ev.locatie || '-');
+      const loc = normLoc(ev.locatie) || NO_LOC;
       c.locs.set(loc, ev.type === 'zet' ? Math.max(0, num(ev.aantal)) : (c.locs.get(loc) || 0) + num(ev.aantal));
       c.counted = true;
       c.teller = ev.teller || '';
@@ -182,7 +183,20 @@ function apply(ev) {
     }
     case 'klaar': c.klaar = true; break;
     case 'heropen': c.klaar = false; break;
-    case 'hoofdlocatie': c.hoofd = String(ev.locatie || ''); break;
+    case 'hoofdlocatie': c.hoofd = normLoc(ev.locatie); break;
+    case 'verplaats': {                      // everything counted at one location now lies at another
+      const van = normLoc(ev.notitie) || NO_LOC;
+      const naar = normLoc(ev.locatie) || NO_LOC;
+      if (van === naar || !c.locs.has(van)) break;
+      const n = Math.max(0, c.locs.get(van));
+      c.locs.delete(van);
+      c.locs.set(naar, Math.max(0, c.locs.get(naar) || 0) + n);
+      if (c.hoofd === van) c.hoofd = naar;
+      break;
+    }
+    case 'wis':                              // not counted again; the note stays
+      Object.assign(c, { locs: new Map(), klaar: false, hoofd: '', counted: false, teller: '', tijd: '' });
+      break;
     case 'notitie': c.note = ev.notitie === null || ev.notitie === undefined ? '' : String(ev.notitie); break;
     default: /* a type this version does not know: ignore */
   }
@@ -225,12 +239,13 @@ export function totalOf(id) {
 
 export const noteOf = (id) => { const c = counts.get(String(id)); return c ? c.note : ''; };
 
-const isWarehouse = (loc) => loc !== 'SHOWROOM' && loc !== 'WINKEL' && loc !== '-';
+const isWarehouse = (loc) => loc !== SHOWROOM && loc !== WERKPLAATS && loc !== NO_LOC;
 
 /**
  * The location that goes into the stock system for this article:
  * the chosen one when it still holds stock; else the only location with stock; else the warehouse
- * compartment with the most (first counted on a tie); else the showroom/shop location with the most.
+ * compartment with the most (first counted on a tie); else showroom or werkplaats with the most;
+ * else (only counted without location) '-': the location in the stock system then stays as it is.
  * Returns {loc, chosen, options: [[loc, value], ...]} where options are the locations with stock.
  */
 export function mainLocation(id) {
@@ -240,7 +255,8 @@ export function mainLocation(id) {
   if (c.hoofd && options.some(([loc]) => loc === c.hoofd)) return { loc: c.hoofd, chosen: true, options };
   if (options.length === 1) return { loc: options[0][0], chosen: false, options };
   const wh = options.filter(([loc]) => isWarehouse(loc));
-  const pool = wh.length ? wh : options;
+  const known = options.filter(([loc]) => loc !== NO_LOC);
+  const pool = wh.length ? wh : known.length ? known : options;
   let best = pool[0];
   for (const o of pool) if (o[1] > best[1]) best = o;
   return { loc: best[0], chosen: false, options };
@@ -288,6 +304,7 @@ function emit(type, fields) {
     aantal: '',
     notitie: '',
     ...fields,
+    ...(fields.locatie === NO_LOC && type !== 'hoofdlocatie' ? { locatie: '' } : {}),
     toestel: cfg.getToestel(),
   };
   const o = { s: cfg.nextSeq(), st: 'w', a: 0, ev };
@@ -319,10 +336,28 @@ export const setHeropen = (a) => emit('heropen', ref(a));
 export const setHoofdlocatie = (a, loc) => emit('hoofdlocatie', { ...ref(a), locatie: loc });
 export const setNote = (a, text) => emit('notitie', { ...ref(a), notitie: String(text).trim().slice(0, 300) });
 
+/**
+ * Does the API handle this event type in the preview and when sending? An older API stores an
+ * unknown type but does nothing with it, so the app only makes these events when the API says so.
+ */
+export const canDo = (type) => Array.isArray(S.meta.functies) && S.meta.functies.includes(type);
+
+/** Everything counted at `van` lies at `naar`. The time of the count stays what it was. */
+export function moveCount(a, van, naar) {
+  const n = countAt(a.id, van);
+  if (n === undefined || van === naar) return;
+  emit('verplaats', { ...ref(a), locatie: naar, aantal: n, notitie: van === NO_LOC ? '' : van });
+}
+
+/** The article is not counted again. The wiped numbers go along, so the sheet shows what was removed. */
+export function wipeCount(a) {
+  emit('wis', { ...ref(a), aantal: totalOf(a.id), notitie: locsOf(a.id).map(([l, v]) => `${l === NO_LOC ? 'geen locatie' : l}: ${v}`).join(', ').slice(0, 300) });
+}
+
 /** "Niet aanwezig": every counted location to 0, or one count of 0 without location. */
 export function setAfwezig(a) {
   const locs = locsOf(a.id);
-  if (!locs.length) { setCount(a, '-', 0); return; }
+  if (!locs.length) { setCount(a, NO_LOC, 0); return; }
   for (const [loc, v] of locs) if (v !== 0) setCount(a, loc, 0);
 }
 
@@ -348,6 +383,8 @@ function applyMeta(r) {
   for (const k of ['telling_naam', 'drempel', 'artikelen_versie', 'artikelen_aantal']) {
     if (r[k] !== undefined && r[k] !== null && r[k] !== '') m[k] = k === 'drempel' || k === 'artikelen_aantal' ? Number(r[k]) : r[k];
   }
+  // the list of functions belongs to the API that answers now: no list = an older API
+  if ('totaal' in r || 'events_aantal' in r) m.functies = Array.isArray(r.functies) ? r.functies : [];
   if (JSON.stringify(m) !== JSON.stringify(S.meta)) {
     S.meta = m;
     cfg.setMeta(m);

@@ -314,10 +314,12 @@ function wordtText(r) {
   if (r.actie === 'wijzigen' || r.actie === 'klopt') return int(r.wordt) === null ? '' : nf(int(r.wordt));
   return 'blijft';
 }
+/** Where it was counted; an older API writes "-" for a count without location. */
+const locatiesText = (r) => (r.locaties ? String(r.locaties).split(', ').map((x) => x.replace(/^-: /, 'geen locatie: ')).join(', ') : 'geen');
 function locWordtText(r) { return r.locatie_actie === 'wijzigen' ? String(r.locatie_wordt || '') : ''; }
 
 function controleValues(r) {
-  return [artnrOf(r), artikelText(r), String(r.locaties || 'geen'), int(r.systeem_nu) ?? '', int(r.geteld) ?? 'niet geteld',
+  return [artnrOf(r), artikelText(r), locatiesText(r), int(r.systeem_nu) ?? '', int(r.geteld) ?? 'niet geteld',
     r.actie === 'wijzigen' || r.actie === 'klopt' ? int(r.wordt) ?? '' : 'blijft',
     String(r.locatie_systeem || ''), locWordtText(r), String(r.toelichting || '')];
 }
@@ -436,7 +438,7 @@ export function mountControle(root) {
     const body = shown.slice(0, f.limit).map((r) => h('tr', { 'data-actie': r.actie, 'data-id': r.option_id },
       td('Art.nr.', artnrOf(r), 'nw'),
       h('td', { class: 'b full' }, String(r.naam ?? ''), r.variant ? h('span', { class: 'v' }, r.variant) : null),
-      td('Geteld op', String(r.locaties || 'geen')),
+      td('Geteld op', locatiesText(r)),
       td(cfg.systeemKop() + ' nu', int(r.systeem_nu) === null ? '' : nf(int(r.systeem_nu)), 'r'),
       td('Geteld', int(r.geteld) === null ? 'niet geteld' : nf(int(r.geteld)), 'r'),
       td('Wordt', wordtText(r), 'r bb'),

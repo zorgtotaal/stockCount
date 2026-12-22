@@ -2,6 +2,8 @@
 // person counting, the chosen location. Nothing of this is in the code; it arrives with the
 // private setup link and stays in localStorage.
 
+import { normLoc, NO_LOC } from './loc.js';
+
 const K = {
   api: 'vt.api',
   naam: 'vt.naam',
@@ -110,15 +112,16 @@ export function getToestel() {
 
 // ---------- location ----------
 
-export const getLocatie = () => get(K.locatie, '');
+/** '' = not chosen yet, '-' = counting without a location. */
+export const getLocatie = () => normLoc(get(K.locatie, ''));
 export function setLocatie(loc) {
   const prev = getLocatie();
   set(K.locatie, loc);
   // remember the last few used locations (newest first, no doubles)
-  const recent = [loc, prev, ...getRecent()].filter((x, i, arr) => x && arr.indexOf(x) === i);
+  const recent = [loc, prev, ...getRecent()].filter((x, i, arr) => x && x !== NO_LOC && arr.indexOf(x) === i);
   set(K.recent, recent.slice(0, 7));
 }
-export const getRecent = () => get(K.recent, []);
+export const getRecent = () => get(K.recent, []).map(normLoc).filter((x, i, arr) => arr.indexOf(x) === i);
 
 // ---------- cached answers of the API ----------
 

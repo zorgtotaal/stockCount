@@ -41,7 +41,7 @@ export function mount(root) {
     camCard,
     h('div', { class: 'card col gap12' },
       h('div', { class: 'title' }, 'Zo werkt het'),
-      step('1', 'Kies de locatie', 'Showroom of het vak in het magazijn'),
+      step('1', 'Kies de locatie', 'Magazijn, showroom of werkplaats, of zonder locatie'),
       step('2', 'Scan de barcode', 'Elke scan telt 1 erbij, met plus en min pas je aan'),
       step('3', 'Tik op Klaar als het artikel geteld is', 'Oranje is bezig, groen is klaar'),
       step('4', 'Alles wordt direct opgeslagen', `Versturen naar ${cfg.systeem()} gebeurt later, na controle`)),
