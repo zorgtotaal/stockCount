@@ -6,6 +6,7 @@
 
 import { h, clear, fill, put } from '../ui.js';
 import * as cfg from '../config.js';
+import { bottomBar, frame, heading, topBar } from '../parts.js';
 import { CameraScanner, cameraAvailable, QR_FORMATS } from '../scanner.js';
 
 const GEEN_CODE = 'Dit is geen geldige koppelcode. Kopieer of scan de code opnieuw van de koppelpagina.';
@@ -21,7 +22,7 @@ export function mount(root, opts = {}) {
 
   const video = h('video', { playsinline: true, muted: true, 'aria-hidden': 'true' });
   const camBox = h('div', { class: 'camera square', role: 'img', 'aria-label': 'Camerabeeld voor de koppelcode', 'data-t': 'koppel-camera' });
-  const scanBtn = h('button', { class: 'btn primary', 'data-t': 'scan-koppelcode', onclick: () => startCam() }, 'Scan koppelcode');
+  const bar = bottomBar({ slot: false });
   const fout = h('p', { class: 'koppel-fout', role: 'alert', 'data-t': 'koppel-fout', hidden: true });
   const veld = h('textarea', {
     id: 'koppelcode', class: 'field code', rows: 3, 'data-t': 'koppelcode',
@@ -29,27 +30,24 @@ export function mount(root, opts = {}) {
     placeholder: 'Plak hier de koppelcode',
     oninput: () => { fout.hidden = true; },
   });
-  const plakBtn = h('button', { class: 'btn', 'data-t': 'koppel', onclick: () => tryCode(veld.value) }, 'Koppelen');
+  const plakBtn = h('button', { class: 'choice', 'data-t': 'koppel', onclick: () => tryCode(veld.value) }, 'Koppelen');
 
-  fill(root, h('div', { class: 'screen' },
-    opts.linked ? h('a', { class: 'link', style: 'align-self:flex-start', href: '#/welkom', 'data-t': 'terug' }, 'Terug') : null,
-    h('div', null,
-      h('h1', null, 'Telefoon koppelen'),
-      h('p', { class: 'sub', 'data-t': 'bericht' }, opts.melding
-        || (opts.linked ? 'Koppel deze telefoon opnieuw met een nieuwe koppelcode.' : 'Deze telefoon is nog niet gekoppeld.'))),
+  fill(root, frame(bar, [
+    opts.linked ? topBar({ back: 'Instellingen', to: 'welkom' }) : null,
+    heading('Telefoon koppelen', opts.melding
+      || (opts.linked ? 'Koppel deze telefoon opnieuw met een nieuwe koppelcode.' : 'Deze telefoon is nog niet gekoppeld.'), 'bericht'),
     h('div', { class: 'card col gap12' },
       h('div', { class: 'title' }, 'Scan de koppelcode'),
       h('div', { class: 'small muted' }, 'Open de koppelpagina op een computer op kantoor en richt de camera op de QR-code.'),
-      camBox,
-      scanBtn),
+      camBox),
+    fout,
     h('div', { class: 'card col gap8' },
       h('label', { for: 'koppelcode', class: 'title' }, 'Of plak de koppelcode'),
       h('div', { class: 'small muted' }, 'Kopieer de code op de koppelpagina met Kopieer koppelcode en plak hem hier.'),
       veld,
       plakBtn),
-    fout,
-    h('p', { class: 'foot' }, 'Een koppellink gekregen? Open die link, dan is de telefoon ook gekoppeld.'),
-  ));
+    h('p', { class: 'small muted' }, 'Een koppellink gekregen? Open die link, dan is de telefoon ook gekoppeld.'),
+  ]));
 
   // ---------- camera ----------
 
@@ -63,11 +61,11 @@ export function mount(root, opts = {}) {
   function renderCam() {
     clear(camBox);
     camBox.hidden = camState === 'uit';
-    scanBtn.hidden = camState === 'aan' || camState === 'start';
+    if (camState === 'aan' || camState === 'start') bar.button({ text: 'Camera uit', key: 'koppel-camera-uit', onclick: stopCam });
+    else bar.button({ text: 'Scan koppelcode', key: 'scan-koppelcode', primary: true, onclick: () => startCam() });
     put(camBox, video);
     if (camState === 'aan') {
-      put(camBox, h('div', { class: 'hint' }, 'Richt op de QR-code'), h('div', { class: 'frame qr' }),
-        h('button', { class: 'cam-btn left', 'data-t': 'koppel-camera-uit', onclick: stopCam }, 'Camera uit'));
+      put(camBox, h('div', { class: 'hint' }, 'Richt op de QR-code'), h('div', { class: 'frame qr' }));
       camBox.dataset.decoder = scanner.kind;
       return;
     }

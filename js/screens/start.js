@@ -1,51 +1,42 @@
-// Start screen: progress, current location and the three main buttons.
+// Start screen: progress, where is being counted, the way to the list and the check, and Scannen.
 
-import { h, nf, hhmm, plural, locLabel, fill } from '../ui.js';
+import { h, nf, fill } from '../ui.js';
+import { icon } from '../icons.js';
 import * as cfg from '../config.js';
-import { S, subscribe, stats, pendingCount } from '../store.js';
+import { S, subscribe, stats } from '../store.js';
+import { bottomBar, frame, heading, locBar, navGroup, syncState } from '../parts.js';
 import { go } from '../nav.js';
 import { unlockAudio } from '../sound.js';
 
 export function mount(root) {
-  const el = h('div', { class: 'screen' });
-  fill(root, el);
+  const bar = bottomBar({ slot: false });
+  const loc = cfg.getLocatie();
+  const fillEl = h('div');
+  const done = h('span', { 'data-t': 'voortgang' });
+  const busy = h('span', { class: 'muted', 'data-t': 'bezig-aantal' });
+
+  bar.button({ text: 'Scannen', key: 'scannen', primary: true, onclick: () => { unlockAudio(); go(loc ? 'scan' : 'locatie'); } });
+  fill(root, frame(bar, [
+    h('div', { class: 'topbar' },
+      h('a', { class: 'back user', href: '#/welkom', 'data-t': 'naam-link', 'aria-label': `${cfg.getNaam()}, naam of instellingen wijzigen` }, icon('user'), h('span', { class: 'cut' }, cfg.getNaam())),
+      h('div', { class: 'right' }, syncState())),
+    heading('Voorraadtelling', S.meta.telling_naam || ' '),
+    h('div', { class: 'progress' }, h('div', { class: 'bar' }, fillEl), h('div', { class: 'between' }, done, busy)),
+    locBar(loc, () => go('locatie')),
+    navGroup([
+      { title: 'Lijst met alle artikelen', sub: 'Zoek op naam of artikelnummer', key: 'lijst', href: '#/lijst' },
+      { title: 'Controle en versturen', sub: 'Bekijk de verschillen en verstuur', key: 'controle', href: '#/controle' },
+    ]),
+  ]));
 
   function render() {
     const st = stats();
-    const loc = cfg.getLocatie();
-    const pct = st.totaal ? Math.round((st.geteld / st.totaal) * 100) : 0;
-    const wait = pendingCount();
-    const saved = wait
-      ? `${nf(wait)} ${plural(wait, 'telling wacht', 'tellingen wachten')} op verbinding`
-      : S.lastSaved ? `Alles opgeslagen om ${hhmm(new Date(S.lastSaved))}` : 'Alles opgeslagen';
-    const barFill = h('div');
-    barFill.style.width = pct + '%';
-    const tile = (cls, n, t) => h('div', { class: 'tile ' + cls, 'data-t': 'tegel-' + t.toLowerCase().replace(' ', '-') },
-      h('div', { class: 'n' }, nf(n)), h('div', { class: 't' }, t));
-
-    fill(el, 
-      h('div', null,
-        h('h1', null, 'Voorraadtelling'),
-        h('p', { class: 'sub' }, [cfg.getNaam(), S.meta.telling_naam].filter(Boolean).join(' · '))),
-      h('a', { class: 'link tight', href: '#/welkom' }, 'Naam of instellingen wijzigen'),
-      h('div', { class: 'card col gap12' },
-        h('div', { class: 'title', 'data-t': 'voortgang' }, `${nf(st.geteld)} van ${nf(st.totaal)} artikelen geteld`),
-        h('div', { class: 'bar' }, barFill),
-        h('div', { class: 'tiles' },
-          tile('green', st.geteld, 'Geteld'), tile('orange', st.bezig, 'Bezig'), tile('', st.niet, 'Niet geteld'))),
-      h('div', { class: 'card row between' },
-        h('div', { class: 'grow' },
-          h('div', { class: 'small muted', style: 'font-size:12px' }, 'Huidige locatie'),
-          h('div', { class: 'loc-now', 'data-t': 'locatie' }, loc ? locLabel(loc) : 'Nog niet gekozen')),
-        h('a', { class: 'btn auto', href: '#/locatie', 'data-t': 'wijzig-locatie' }, loc ? 'Wijzig' : 'Kies')),
-      h('button', { class: 'btn primary', 'data-t': 'scannen', onclick: () => { unlockAudio(); go(loc ? 'scan' : 'locatie'); } }, 'Scannen'),
-      h('a', { class: 'btn', href: '#/lijst', 'data-t': 'lijst' }, 'Lijst met alle artikelen'),
-      h('a', { class: 'btn', href: '#/controle', 'data-t': 'controle' }, 'Controle en versturen'),
-      h('div', { class: 'spacer' }),
-      h('p', { class: 'foot', 'data-t': 'opgeslagen' }, saved),
-    );
+    fillEl.style.width = (st.totaal ? (st.geteld / st.totaal) * 100 : 0) + '%';
+    fillEl.style.minWidth = st.geteld ? '10px' : '0';
+    fill(done, h('b', null, nf(st.geteld)), ` van ${nf(st.totaal)} afgerond`);
+    busy.textContent = `${nf(st.bezig)} bezig`;
+    root.querySelector('[data-t=uitleg]').textContent = S.meta.telling_naam || ' ';
   }
-
   render();
   return subscribe(render);
 }

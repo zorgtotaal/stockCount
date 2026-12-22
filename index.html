@@ -17,15 +17,16 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="vendor/inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-<div id="melding" class="melding" hidden></div>
+<div id="melding" class="melding" role="alert" hidden></div>
 <div id="app">
-  <div class="screen">
-    <div><h1>Voorraadtelling</h1><p class="sub" id="laadtekst">Bezig met laden…</p></div>
+  <div class="screen"><div class="content"><div class="col">
+    <div class="heading top"><h1>Voorraadtelling</h1><p class="sub" id="laadtekst">Bezig met laden…</p></div>
     <noscript><p>Deze pagina werkt alleen als JavaScript aan staat.</p></noscript>
-  </div>
+  </div></div></div>
 </div>
 <div id="lagen"></div>
 <script type="module" src="js/main.js"></script>

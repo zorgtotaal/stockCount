@@ -36,3 +36,19 @@ export function nextLoc(code) {
   p.parts[i] += 1;
   return formatLoc(p);
 }
+
+/**
+ * What a person types: "A.11.01.03.02", "a 11 1 3 2" or "a11010302". Returns the code in the one
+ * notation, a named location, or null when it is not a location.
+ */
+export function readLoc(text) {
+  const u = normLoc(text);
+  if (u === SHOWROOM || u === WERKPLAATS) return u;
+  const s = u.toUpperCase().replace(/\s+/g, '.');
+  const m = /^([AB])\.?(.+)$/.exec(s);
+  if (!m) return null;
+  const parts = /^\d+$/.test(m[2]) && m[2].length > 2 ? m[2].match(/\d{1,2}/g) : m[2].split(/[.,\-/]+/).filter(Boolean);
+  if (parts.length < 3 || parts.length > 4 || !parts.every((p) => /^\d{1,2}$/.test(p))) return null;
+  if (/^\d+$/.test(m[2]) && m[2].length % 2) return null;
+  return formatLoc({ letter: m[1], parts: parts.map(Number) });
+}

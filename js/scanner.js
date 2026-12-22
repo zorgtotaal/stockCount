@@ -118,6 +118,7 @@ export class CameraScanner {
     if (this.stream !== stream) return; // stopped while the decoder was loading
     this.kind = detector.kind;
     this.detector = detector;
+    this.lastSeenAt = Date.now();  // for a code that was put on hold before the start
     this.timer = setInterval(() => this.tick(), SCAN_EVERY_MS);
   }
 
@@ -159,7 +160,14 @@ export class CameraScanner {
   }
 
   /** Stop looking for barcodes for a moment (while a choice is on screen). */
-  pause(on) { this.paused = !!on; }
+  pause(on) {
+    // the barcode that is still in view when it goes on again is not a new scan
+    if (this.paused && !on) this.lastSeenAt = Date.now();
+    this.paused = !!on;
+  }
+
+  /** This code was already handled: ignore it until it has been out of view. */
+  hold(code) { this.lastCode = code; this.lastSeenAt = Date.now(); }
 
   async setTorch(on) {
     if (!this.track || !this.torchSupported) return false;

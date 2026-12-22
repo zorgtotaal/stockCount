@@ -37,11 +37,14 @@ function vibrate(pattern) {
 export const last = { kind: '', at: 0 };
 function mark(kind) { last.kind = kind; last.at = Date.now(); }
 
+// One family for "counted" (one short high beep) and one for "not counted" (two low tones), so the
+// difference can be heard without looking. iPhones cannot vibrate, there the sound does all the work.
+
 /** A barcode was recognised and counted. */
-export function beepOk() { mark('ok'); tone(1200, 0, 0.12); vibrate(60); }
-/** The barcode is not in the article list. */
+export function beepOk() { mark('ok'); tone(1400, 0, 0.12, 'sine', 0.35); vibrate(60); }
+/** The barcode is not in the article list, or the scan was refused. */
 export function beepUnknown() { mark('onbekend'); tone(220, 0, 0.18, 'square', 0.2); tone(180, 0.22, 0.25, 'square', 0.2); vibrate([90, 70, 90]); }
-/** Check mode: the article is finished, the scan was read but not counted. */
-export function beepCheck() { mark('nakijken'); tone(620, 0, 0.16, 'triangle'); tone(415, 0.18, 0.28, 'triangle'); vibrate(300); }
+/** The article is finished: the scan was read but not counted. */
+export function beepCheck() { mark('nakijken'); tone(400, 0, 0.16, 'triangle', 0.4); tone(290, 0.18, 0.28, 'triangle', 0.4); vibrate(300); }
 /** The barcode belongs to more than one article: a choice is needed. */
 export function beepChoose() { mark('kies'); tone(700, 0, 0.1); tone(700, 0.16, 0.1); vibrate([40, 50, 40]); }

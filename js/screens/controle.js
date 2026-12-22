@@ -13,7 +13,9 @@ import {
   bezigArticles, setKlaar, neutralColumn,
 } from '../store.js';
 import { makeXlsx, download } from '../xlsx.js';
-import { go } from '../nav.js';
+import { icon } from '../icons.js';
+import { bottomBar, frame, heading, topBar } from '../parts.js';
+import { goBack } from '../nav.js';
 
 const POLL_MS = 3000;
 const PAGE = 200;                 // table rows shown at once
@@ -255,7 +257,10 @@ const worst = (r) => {
   return all.length ? 'OK' : '';
 };
 
-function resultView(f, again) {
+const againButton = (f, again) => ({ text: f.soort === 'telling' ? 'Nieuwe controle maken' : 'Sluiten', key: 'opnieuw', onclick: again });
+const resumeButton = (f) => ({ text: 'Ga verder met versturen', key: 'verder', primary: true, onclick: () => sendLoop(f) });
+
+function resultView(f) {
   const count = { OK: 0, AFWIJKING: 0, FOUT: 0, OVERGESLAGEN: 0 };
   for (const r of f.log) { const w = worst(r); if (w in count) count[w]++; }
   const order = { FOUT: 0, AFWIJKING: 1, OVERGESLAGEN: 2, OK: 3 };
@@ -283,10 +288,9 @@ function resultView(f, again) {
             td('Locatie', r.locatie_verzonden || '', 'nw'), td('Locatie resultaat', r.locatie_resultaat || ''),
             td(null, r.melding || '', 'm full'));
         })))),
-    rows.length > f.limit ? h('button', { class: 'btn', onclick: () => { f.limit += PAGE; changed(f); } }, `Toon meer (nog ${nf(rows.length - f.limit)})`) : null,
+    rows.length > f.limit ? h('button', { class: 'choice', onclick: () => { f.limit += PAGE; changed(f); } }, `Toon meer (nog ${nf(rows.length - f.limit)})`) : null,
     h('div', { class: 'actions' },
-      h('button', { class: 'btn auto', 'data-t': 'download-resultaat', onclick: () => download(makeXlsx('Resultaat', headers, rows.map(values)), `resultaat-${fileDate()}.xlsx`) }, 'Download resultaat als Excel'),
-      h('button', { class: 'btn auto', 'data-t': 'opnieuw', onclick: again }, f.soort === 'telling' ? 'Nieuwe controle maken' : 'Sluiten')),
+      h('button', { class: 'choice', 'data-t': 'download-resultaat', onclick: () => download(makeXlsx('Resultaat', headers, rows.map(values)), `resultaat-${fileDate()}.xlsx`) }, 'Download resultaat als Excel')),
   ];
 }
 
@@ -294,15 +298,14 @@ function interruptedCard(f) {
   const p = f.progress;
   return h('div', { class: 'card warn col gap12', 'data-t': 'onderbroken' },
     h('div', { class: 'title' }, 'Het versturen is onderbroken' + (p ? `: ${nf(p.gedaan)} van ${nf(p.totaal)} gedaan` : '')),
-    f.error ? h('div', { class: 'small' }, f.error) : null,
-    h('button', { class: 'btn primary', 'data-t': 'verder', onclick: () => sendLoop(f) }, 'Ga verder met versturen'));
+    f.error ? h('div', { class: 'small' }, f.error) : null);
 }
 
 function sendingCard(f) {
   const p = f.progress;
   const text = p ? `Versturen: ${nf(p.gedaan)} van ${nf(p.totaal)}` + (p.afwijking || p.fout ? ` · ${nf(p.afwijking)} afwijking, ${nf(p.fout)} fout` : '') : 'Versturen…';
   return [progressCard(text, p || { gedaan: 0, totaal: 1 }, f.warn),
-    h('p', { class: 'foot' }, 'Laat deze pagina open tot het versturen klaar is')];
+    h('p', { class: 'small muted' }, 'Laat deze pagina open tot het versturen klaar is')];
 }
 
 // ---------- screen: Controle en versturen ----------
@@ -326,8 +329,10 @@ function controleValues(r) {
 
 export function mountControle(root) {
   const f = flow('telling');
-  const el = h('div', { class: 'screen wide' });
-  fill(root, el);
+  const bar = bottomBar({ slot: false });
+  const page = frame(bar, null, { wide: true });
+  const el = page.querySelector('.col');
+  fill(root, page);
   let editing = false;       // threshold line in edit mode
   let showUnknown = false;
 
@@ -349,20 +354,20 @@ export function mountControle(root) {
           await alertDialog({ title: 'Opslaan is niet gelukt', text: errorText(e) });
         }
       };
-      const okBtn = h('button', { class: 'sq icon', 'aria-label': 'Drempel opslaan', 'data-t': 'drempel-opslaan', onclick: save }, '✓');
+      const okBtn = h('button', { class: 'sq', 'aria-label': 'Drempel opslaan', 'data-t': 'drempel-opslaan', onclick: save }, icon('check', 22));
       setTimeout(() => { try { input.focus(); input.select(); } catch (e) { /* ignore */ } }, 0);
       return h('div', { class: 'card row', 'data-t': 'drempel' },
         h('div', { class: 'grow' },
           h('div', { style: 'font-size:15px' }, `Artikelen met meer dan dit aantal stuks in ${cfg.systeem()} tellen niet mee`),
           h('div', { class: 'small muted', style: 'margin-top:2px' }, 'Opslaan met het vinkje')),
         input, okBtn,
-        h('button', { class: 'sq icon', 'aria-label': 'Niet wijzigen', 'data-t': 'drempel-annuleer', onclick: () => { editing = false; render(); } }, '✕'));
+        h('button', { class: 'sq', 'aria-label': 'Niet wijzigen', 'data-t': 'drempel-annuleer', onclick: () => { editing = false; render(); } }, icon('cross', 22)));
     }
     return h('div', { class: 'card row', 'data-t': 'drempel' },
       h('div', { class: 'grow' },
         h('div', { style: 'font-size:15px' }, 'Artikelen met meer dan ', h('strong', { 'data-t': 'drempel-waarde' }, isFinite(d) ? nf(d) : '…'), ` stuks in ${cfg.systeem()} tellen niet mee`),
         h('div', { class: 'small muted', style: 'margin-top:2px' }, 'Opgeslagen. Wijzigen kan met het potlood, opslaan met het vinkje')),
-      h('button', { class: 'sq icon', 'aria-label': 'Drempel wijzigen', 'data-t': 'drempel-wijzig', disabled: f.fase === 'versturen' || f.fase === 'controle', onclick: () => { editing = true; render(); } }, '✎'));
+      h('button', { class: 'sq', 'aria-label': 'Drempel wijzigen', 'data-t': 'drempel-wijzig', disabled: f.fase === 'versturen' || f.fase === 'controle', onclick: () => { editing = true; render(); } }, icon('pen', 22)));
   }
 
   function closeCard() {
@@ -371,7 +376,7 @@ export function mountControle(root) {
       h('div', { class: 'grow' },
         h('div', { class: 'title', 'data-t': 'niet-geteld-regel' }, `${nf(n)} ${plural(n, 'artikel is', 'artikelen zijn')} nog niet geteld`),
         h('div', { class: 'small muted', style: 'margin-top:2px' }, 'Op 0 zetten is een aparte stap, aan het eind van de telling')),
-      h('a', { class: 'btn auto', href: '#/afsluiten', 'data-t': 'afsluiten' }, 'Telling afsluiten'));
+      h('a', { class: 'choice', href: '#/afsluiten', 'data-t': 'afsluiten' }, 'Telling afsluiten'));
   }
 
   function unknownCard() {
@@ -383,7 +388,7 @@ export function mountControle(root) {
         h('div', { class: 'grow' },
           h('div', { class: 'title', 'data-t': 'onbekend-regel' }, `Onbekende barcodes: ${nf(n)}`),
           h('div', { class: 'small muted', style: 'margin-top:2px' }, `Gescand maar niet in de artikellijst. Deze gaan niet naar ${cfg.systeem()}`)),
-        list.length ? h('button', { class: 'btn auto compact', 'data-t': 'onbekend-toon', onclick: () => { showUnknown = !showUnknown; render(); } }, showUnknown ? 'Verberg' : 'Bekijk') : null),
+        list.length ? h('button', { class: 'choice', 'data-t': 'onbekend-toon', onclick: () => { showUnknown = !showUnknown; render(); } }, showUnknown ? 'Verberg' : 'Bekijk') : null),
       showUnknown ? h('table', { class: 'tbl', 'data-t': 'onbekend-tabel' },
         h('thead', null, h('tr', null, ['Barcode', 'Aantal', 'Locatie', 'Wat is het', 'Door'].map((x, i) => h('th', { class: i === 1 ? 'r' : '' }, x)))),
         h('tbody', null, list.slice(0, 300).map((e) => h('tr', null,
@@ -393,39 +398,42 @@ export function mountControle(root) {
 
   function render() {
     const parts = [
-      h('div', { class: 'row between end' },
-        h('div', null,
-          h('h1', null, 'Controle voor versturen'),
-          h('p', { class: 'sub' }, 'Alleen getelde artikelen die op Klaar staan worden verstuurd. Er verandert niets voordat je op versturen drukt')),
-        h('a', { class: 'link', href: '#/' }, 'Terug')),
+      topBar({ back: 'Start' }),
+      heading('Controle en versturen', 'Alleen wat afgerond is wordt verstuurd. Er verandert niets voordat je op versturen drukt'),
     ];
+    let button = null;
     if (f.error) parts.push(h('div', { class: 'card error', 'data-t': 'fout' }, f.error));
 
     if (f.fase === 'start') {
+      button = { text: 'Controle maken', key: 'controle-maken', primary: true, onclick: () => startPreview(f) };
       parts.push(
-        h('div', { class: 'card col gap12' },
+        h('div', { class: 'card col gap8' },
           h('div', { class: 'title' }, 'Maak eerst de controle'),
-          h('div', { class: 'small muted' }, `De tellingen worden vergeleken met wat er nu in ${cfg.systeem()} staat. Dat duurt ongeveer een minuut. Daarna zie je per artikel wat er gaat veranderen`),
-          h('button', { class: 'btn primary', 'data-t': 'controle-maken', onclick: () => startPreview(f) }, 'Controle maken')),
+          h('div', { class: 'small muted' }, `De tellingen worden vergeleken met wat er nu in ${cfg.systeem()} staat. Dat duurt ongeveer een minuut. Daarna zie je per artikel wat er gaat veranderen`)),
         h('div', { class: 'pair' }, drempelCard(), closeCard()),
         unknownCard());
     } else if (f.fase === 'controle') {
       const r = f.run;
       const text = r && Number(r.totaal) > 0 ? `Controle maken: ${nf(Number(r.gedaan) || 0)} van ${nf(Number(r.totaal))}` : 'Controle maken…';
-      parts.push(progressCard(text, r && Number(r.totaal) > 0 ? { gedaan: Number(r.gedaan) || 0, totaal: Number(r.totaal) } : null, f.warn),
-        h('button', { class: 'btn auto', onclick: () => reset(f) }, 'Stoppen'));
+      parts.push(progressCard(text, r && Number(r.totaal) > 0 ? { gedaan: Number(r.gedaan) || 0, totaal: Number(r.totaal) } : null, f.warn));
+      button = { text: 'Stoppen', key: 'stoppen', onclick: () => reset(f) };
     } else if (f.fase === 'voorbeeld') {
       parts.push(...preview());
+      button = sendButton;
     } else if (f.fase === 'versturen') {
       parts.push(...sendingCard(f));
     } else if (f.fase === 'onderbroken') {
       parts.push(interruptedCard(f));
+      button = resumeButton(f);
     } else if (f.fase === 'resultaat') {
-      parts.push(...resultView(f, () => reset(f)));
+      parts.push(...resultView(f));
+      button = againButton(f, () => reset(f));
     }
     fill(el, parts);
+    bar.button(button);
   }
 
+  let sendButton = null;     // made together with the preview
   function preview() {
     const count = { wijzigen: 0, klopt: 0, 'al verstuurd': 0, uitgesloten: 0, overgeslagen: 0 };
     let labels = 0;
@@ -433,7 +441,7 @@ export function mountControle(root) {
     const work = f.rows.filter(needsWork).length;
     const sorted = f.rows.slice().sort((a, b) => rank(a) - rank(b));
     const shown = sorted.filter((r) => f.filter === 'alles' || (f.filter === 'wijzigt' ? needsWork(r) : r.actie === f.filter));
-    const label = sendLabel(count.wijzigen, labels);
+    sendButton = { text: work ? `Verstuur ${sendLabel(count.wijzigen, labels)} naar ${cfg.systeem()}` : 'Er is niets te versturen', key: 'verstuur', primary: true, disabled: !work, onclick: () => confirmSend(count.wijzigen, labels) };
 
     const body = shown.slice(0, f.limit).map((r) => h('tr', { 'data-actie': r.actie, 'data-id': r.option_id },
       td('Art.nr.', artnrOf(r), 'nw'),
@@ -455,8 +463,8 @@ export function mountControle(root) {
         tile('', count.uitgesloten, 'Uitgesloten', 'uitgesloten'),
         tile(count.overgeslagen ? 'orange' : '', count.overgeslagen, 'Overgeslagen', 'overgeslagen')),
       labels ? h('div', { class: 'small muted', 'data-t': 'locaties-regel' }, `Bij ${nf(labels)} ${plural(labels, 'artikel', 'artikelen')} wijzigt ook de locatie in ${cfg.systeem()}`) : null,
-      h('div', { class: 'chips' }, FILTERS.map(([key, text]) => h('button', {
-        class: 'chip' + (f.filter === key ? ' on' : ''), 'data-t': 'filter-' + key.replace(' ', '-'), 'aria-pressed': String(f.filter === key),
+      h('div', { class: 'filters wrap' }, FILTERS.map(([key, text]) => h('button', {
+        class: 'filter', 'data-t': 'filter-' + key.replace(' ', '-'), 'aria-pressed': String(f.filter === key),
         onclick: () => { f.filter = key; f.limit = PAGE; render(); },
       }, text))),
       h('div', { class: 'card flush' },
@@ -464,15 +472,12 @@ export function mountControle(root) {
           h('thead', null, h('tr', null, head().map((x, i) => h('th', { class: i >= 3 && i <= 5 ? 'r' : '' }, x)))),
           h('tbody', null, body))
           : h('div', { class: 'small muted', style: 'padding:16px' }, f.rows.length ? 'Geen regels bij dit filter' : 'Er is nog niets geteld')),
-      shown.length > f.limit ? h('button', { class: 'btn', 'data-t': 'toon-meer', onclick: () => { f.limit += PAGE; render(); } }, `Toon meer (nog ${nf(shown.length - f.limit)})`) : null,
+      shown.length > f.limit ? h('button', { class: 'choice', 'data-t': 'toon-meer', onclick: () => { f.limit += PAGE; render(); } }, `Toon meer (nog ${nf(shown.length - f.limit)})`) : null,
       h('div', { class: 'pair' }, drempelCard(), closeCard()),
       unknownCard(),
-      h('div', { class: 'spacer' }),
       h('div', { class: 'actions' },
-        h('button', { class: 'btn auto', 'data-t': 'download', onclick: () => download(makeXlsx('Controle', head(), shown.map(controleValues)), `controle-${fileDate()}.xlsx`) }, 'Download als Excel'),
-        h('button', { class: 'btn primary auto', 'data-t': 'verstuur', disabled: !work, onclick: () => confirmSend(count.wijzigen, labels) },
-          work ? `Verstuur ${label} naar ${cfg.systeem()}` : 'Er is niets te versturen'),
-        h('button', { class: 'btn auto', 'data-t': 'controle-opnieuw', onclick: () => startPreview(f) }, 'Controle opnieuw maken'),
+        h('button', { class: 'choice', 'data-t': 'download', onclick: () => download(makeXlsx('Controle', head(), shown.map(controleValues)), `controle-${fileDate()}.xlsx`) }, 'Download als Excel'),
+        h('button', { class: 'choice', 'data-t': 'controle-opnieuw', onclick: () => startPreview(f) }, 'Controle opnieuw maken'),
         h('span', { class: 'small muted' }, 'Elke regel wordt daarna teruggelezen en afgevinkt')),
     ];
   }
@@ -511,41 +516,46 @@ const closeValues = (r) => [artnrOf(r), artikelText(r), closeLoc(r), int(r.syste
 
 export function mountAfsluiten(root) {
   const f = flow('afsluiten');
-  const el = h('div', { class: 'screen wide' });
-  fill(root, el);
+  const bar = bottomBar({ slot: false });
+  const page = frame(bar, null, { wide: true });
+  const el = page.querySelector('.col');
+  fill(root, page);
 
   function render() {
     const parts = [
-      h('div', { class: 'row between end' },
-        h('div', null,
-          h('h1', null, 'Telling afsluiten'),
-          h('p', { class: 'sub' }, 'Doe dit pas als alles geteld is. Dit zijn de artikelen die niemand geteld heeft')),
-        h('a', { class: 'link', href: '#/controle' }, 'Terug')),
+      topBar({ back: 'Controle', to: 'controle' }),
+      heading('Telling afsluiten', 'Doe dit pas als alles geteld is. Dit zijn de artikelen die niemand geteld heeft'),
     ];
+    let button = null;
     if (f.error) parts.push(h('div', { class: 'card error', 'data-t': 'fout' }, f.error));
 
     if (f.fase === 'start') {
-      parts.push(h('div', { class: 'card col gap12' },
+      button = { text: 'Lijst maken', key: 'lijst-maken', primary: true, onclick: () => startPreview(f) };
+      parts.push(h('div', { class: 'card col gap8' },
         h('div', { class: 'title' }, 'Maak eerst de lijst'),
-        h('div', { class: 'small muted' }, `Je krijgt een lijst van alle artikelen die niet geteld zijn en nu nog voorraad hebben in ${cfg.systeem()}. Pas na jouw akkoord gaan die naar 0`),
-        h('button', { class: 'btn primary', 'data-t': 'lijst-maken', onclick: () => startPreview(f) }, 'Lijst maken')));
+        h('div', { class: 'small muted' }, `Je krijgt een lijst van alle artikelen die niet geteld zijn en nu nog voorraad hebben in ${cfg.systeem()}. Pas na jouw akkoord gaan die naar 0`)));
     } else if (f.fase === 'controle') {
       const r = f.run;
       const text = r && Number(r.totaal) > 0 ? `Lijst maken: ${nf(Number(r.gedaan) || 0)} van ${nf(Number(r.totaal))}` : 'Lijst maken…';
-      parts.push(progressCard(text, r && Number(r.totaal) > 0 ? { gedaan: Number(r.gedaan) || 0, totaal: Number(r.totaal) } : null, f.warn),
-        h('button', { class: 'btn auto', onclick: () => reset(f) }, 'Stoppen'));
+      parts.push(progressCard(text, r && Number(r.totaal) > 0 ? { gedaan: Number(r.gedaan) || 0, totaal: Number(r.totaal) } : null, f.warn));
+      button = { text: 'Stoppen', key: 'stoppen', onclick: () => reset(f) };
     } else if (f.fase === 'voorbeeld') {
       parts.push(...preview());
+      button = sendButton;
     } else if (f.fase === 'versturen') {
       parts.push(...sendingCard(f));
     } else if (f.fase === 'onderbroken') {
       parts.push(interruptedCard(f));
+      button = resumeButton(f);
     } else if (f.fase === 'resultaat') {
-      parts.push(...resultView(f, () => { reset(f); go('controle'); }));
+      parts.push(...resultView(f));
+      button = againButton(f, () => { reset(f); goBack('controle'); });
     }
     fill(el, parts);
+    bar.button(button);
   }
 
+  let sendButton = null;     // made together with the preview
   function preview() {
     const count = { wijzigen: 0, uitgesloten: 0, overgeslagen: 0 };
     for (const r of f.rows) if (r.actie in count) count[r.actie]++;
@@ -555,6 +565,7 @@ export function mountAfsluiten(root) {
     const bezig = Number(f.telling.bezig) || 0;
     const sorted = f.rows.slice().sort((a, b) => rank(a) - rank(b));
     const blocked = bezig > 0;
+    sendButton = { text: `Zet ${nf(n)} ${plural(n, 'artikel', 'artikelen')} op 0 in ${cfg.systeem()}`, key: 'verstuur', primary: true, disabled: blocked || !n || !f.checked, onclick: () => confirmSend(n) };
 
     const body = sorted.slice(0, f.limit).map((r) => h('tr', { 'data-actie': r.actie, 'data-id': r.option_id },
       td('Art.nr.', artnrOf(r), 'nw'),
@@ -574,24 +585,22 @@ export function mountAfsluiten(root) {
         tile('', count.uitgesloten, 'Boven de drempel, blijft', 'uitgesloten'),
         count.overgeslagen ? tile('', count.overgeslagen, 'Overgeslagen, blijft', 'overgeslagen') : null),
       blocked ? h('div', { class: 'card warn col gap12', 'data-t': 'nog-bezig' },
-        h('div', { class: 'title' }, `${nf(bezig)} ${plural(bezig, 'artikel staat', 'artikelen staan')} nog op Bezig (oranje)`),
-        h('div', { class: 'small' }, 'Afsluiten kan pas als alles wat geteld is op Klaar staat. Kijk ze na, of zet ze in één keer op Klaar. Maak daarna de lijst opnieuw'),
+        h('div', { class: 'title' }, `${nf(bezig)} ${plural(bezig, 'artikel staat', 'artikelen staan')} nog op Bezig`),
+        h('div', { class: 'small' }, 'Afsluiten kan pas als alles wat geteld is ook afgerond is. Kijk ze na, of rond ze in één keer af. Maak daarna de lijst opnieuw'),
         h('div', { class: 'actions' },
-          h('button', { class: 'btn auto', 'data-t': 'alles-klaar', onclick: markAll }, `Markeer alle ${nf(bezig)} als klaar`),
+          h('button', { class: 'choice', 'data-t': 'alles-klaar', onclick: markAll }, `Rond alle ${nf(bezig)} af`),
           h('a', { class: 'link', href: '#/lijst?filter=bezig', 'data-t': 'bekijk-bezig' }, 'Bekijk wat nog bezig is'))) : null,
       h('div', { class: 'card flush' },
         sorted.length ? h('table', { class: 'tbl', 'data-t': 'afsluit-tabel' },
           h('thead', null, h('tr', null, headClose().map((x, i) => h('th', { class: i === 3 || i === 4 ? 'r' : '' }, x)))),
           h('tbody', null, body))
           : h('div', { class: 'small muted', style: 'padding:16px' }, `Er zijn geen ongetelde artikelen met voorraad in ${cfg.systeem()}`)),
-      sorted.length > f.limit ? h('button', { class: 'btn', 'data-t': 'toon-meer', onclick: () => { f.limit += PAGE; render(); } }, `Toon meer (nog ${nf(sorted.length - f.limit)})`) : null,
+      sorted.length > f.limit ? h('button', { class: 'choice', 'data-t': 'toon-meer', onclick: () => { f.limit += PAGE; render(); } }, `Toon meer (nog ${nf(sorted.length - f.limit)})`) : null,
       h('label', { class: 'card row', for: 'zeker' }, check,
         h('span', null, `Ik heb de lijst bekeken. Deze ${nf(n)} ${plural(n, 'artikel ligt', 'artikelen liggen')} er niet en ${plural(n, 'mag', 'mogen')} op 0`)),
-      h('div', { class: 'spacer' }),
       h('div', { class: 'actions' },
-        h('button', { class: 'btn auto', 'data-t': 'download', onclick: () => download(makeXlsx('Afsluiten', headClose(), sorted.map(closeValues)), `afsluiten-${fileDate()}.xlsx`) }, 'Download lijst als Excel'),
-        h('button', { class: 'btn primary auto', 'data-t': 'verstuur', disabled: blocked || !n || !f.checked, onclick: () => confirmSend(n) }, `Zet ${nf(n)} ${plural(n, 'artikel', 'artikelen')} op 0 in ${cfg.systeem()}`),
-        h('button', { class: 'btn auto', 'data-t': 'lijst-opnieuw', onclick: () => startPreview(f) }, 'Lijst opnieuw maken'),
+        h('button', { class: 'choice', 'data-t': 'download', onclick: () => download(makeXlsx('Afsluiten', headClose(), sorted.map(closeValues)), `afsluiten-${fileDate()}.xlsx`) }, 'Download lijst als Excel'),
+        h('button', { class: 'choice', 'data-t': 'lijst-opnieuw', onclick: () => startPreview(f) }, 'Lijst opnieuw maken'),
         h('span', { class: 'small muted' }, 'Elke regel wordt daarna teruggelezen en afgevinkt')),
     ];
   }
@@ -601,15 +610,15 @@ export function mountAfsluiten(root) {
     const list = bezigArticles();
     if (!list.length) { toast('Op deze telefoon staat niets meer op Bezig. Maak de lijst opnieuw'); reset(f); return; }
     const ok = await confirmDialog({
-      title: `${nf(list.length)} ${plural(list.length, 'artikel', 'artikelen')} op Klaar zetten?`,
-      text: `Alles wat nu oranje is wordt groen, met de aantallen die er nu staan. Bij de volgende controle gaan die mee naar ${cfg.systeem()}.`,
-      ok: `Ja, markeer ${nf(list.length)} als klaar`,
+      title: `${nf(list.length)} ${plural(list.length, 'artikel', 'artikelen')} afronden?`,
+      text: `Alles wat nu bezig is wordt afgerond, met de aantallen die er nu staan. Bij de volgende controle gaan die mee naar ${cfg.systeem()}.`,
+      ok: `Rond ${nf(list.length)} af`,
     });
     if (!ok) return;
     for (const a of list) setKlaar(a);
     await flushAll();
     reset(f);
-    toast('Op Klaar gezet. Maak de lijst opnieuw');
+    toast('Afgerond. Maak de lijst opnieuw');
   }
 
   async function confirmSend(n) {

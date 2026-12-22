@@ -7,7 +7,7 @@
 // whole new shell into a new cache, takes over and deletes the old cache. Besides that every file
 // is fetched fresh from the site whenever there is connection, so an update is seen at once.
 
-const VERSION = 'v3';
+const VERSION = 'v4';
 const CACHE = 'voorraadtelling-' + VERSION;
 const SHELL = [
   './',
@@ -21,11 +21,12 @@ const SHELL = [
   'js/main.js',
   'js/acties.js',
   'js/api.js',
-  'js/checkmode.js',
   'js/config.js',
   'js/db.js',
+  'js/icons.js',
   'js/loc.js',
   'js/nav.js',
+  'js/parts.js',
   'js/scanner.js',
   'js/sound.js',
   'js/store.js',
@@ -40,6 +41,7 @@ const SHELL = [
   'js/screens/scannen.js',
   'js/screens/start.js',
   'js/screens/welkom.js',
+  'vendor/inter.woff2',
   'vendor/barcode-detector.js',
   'vendor/zxing_reader.wasm',
 ];

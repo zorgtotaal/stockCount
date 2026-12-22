@@ -104,6 +104,10 @@ function setArticles(versie, kolommen, rijen) {
   }
   const coll = new Intl.Collator('nl', { sensitivity: 'base', numeric: true });
   list.sort((x, y) => coll.compare(x.naam, y.naam) || coll.compare(x.variant, y.variant) || coll.compare(x.id, y.id));
+  // articles with the same name are told apart by their variant in the list
+  const names = new Map();
+  for (const a of list) names.set(a.naam, (names.get(a.naam) || 0) + 1);
+  for (const a of list) a.sameName = names.get(a.naam) > 1;
   S.articles = list;
   artVersie = String(versie || '');
   S.artState = 'klaar';
@@ -194,9 +198,18 @@ function apply(ev) {
       if (c.hoofd === van) c.hoofd = naar;
       break;
     }
-    case 'wis':                              // not counted again; the note stays
+    case 'wis': {                            // the note stays
+      // with a location ('-' = counted without location) only that location is wiped; without one, or
+      // when nothing is left, the article is not counted again
+      const loc = normLoc(ev.locatie);
+      if (loc) {
+        if (!c.locs.delete(loc)) break;
+        if (c.hoofd === loc) c.hoofd = '';
+        if (c.locs.size) break;
+      }
       Object.assign(c, { locs: new Map(), klaar: false, hoofd: '', counted: false, teller: '', tijd: '' });
       break;
+    }
     case 'notitie': c.note = ev.notitie === null || ev.notitie === undefined ? '' : String(ev.notitie); break;
     default: /* a type this version does not know: ignore */
   }
@@ -304,7 +317,7 @@ function emit(type, fields) {
     aantal: '',
     notitie: '',
     ...fields,
-    ...(fields.locatie === NO_LOC && type !== 'hoofdlocatie' ? { locatie: '' } : {}),
+    ...(fields.locatie === NO_LOC && type !== 'hoofdlocatie' && type !== 'wis' ? { locatie: '' } : {}),
     toestel: cfg.getToestel(),
   };
   const o = { s: cfg.nextSeq(), st: 'w', a: 0, ev };
@@ -349,16 +362,33 @@ export function moveCount(a, van, naar) {
   emit('verplaats', { ...ref(a), locatie: naar, aantal: n, notitie: van === NO_LOC ? '' : van });
 }
 
+const wipeText = (locs) => locs.map(([l, v]) => `${l === NO_LOC ? 'geen locatie' : l}: ${v}`).join(', ').slice(0, 300);
+
 /** The article is not counted again. The wiped numbers go along, so the sheet shows what was removed. */
 export function wipeCount(a) {
-  emit('wis', { ...ref(a), aantal: totalOf(a.id), notitie: locsOf(a.id).map(([l, v]) => `${l === NO_LOC ? 'geen locatie' : l}: ${v}`).join(', ').slice(0, 300) });
+  emit('wis', { ...ref(a), aantal: totalOf(a.id), notitie: wipeText(locsOf(a.id)) });
 }
 
-/** "Niet aanwezig": every counted location to 0, or one count of 0 without location. */
-export function setAfwezig(a) {
+/** Wipe what was counted at one location; the rest stays. Only when canDo('wis_locatie'). */
+export function wipeLocation(a, loc) {
+  const n = countAt(a.id, loc);
+  if (n !== undefined) emit('wis', { ...ref(a), locatie: loc, aantal: n, notitie: wipeText([[loc, n]]) });
+}
+
+/**
+ * Take back a scan: 1 less. When that scan was the first count at this location, the location is not
+ * counted again (instead of counted with 0), if the API knows how.
+ */
+export function undoScan(a, loc, wasFirst, barcode) {
+  if (wasFirst && countAt(a.id, loc) === 1 && canDo('wis_locatie')) wipeLocation(a, loc);
+  else addCount(a, loc, -1, barcode);
+}
+
+/** "Niet aanwezig": every counted location to 0, or one count of 0 at the given location. */
+export function setAfwezig(a, loc) {
   const locs = locsOf(a.id);
-  if (!locs.length) { setCount(a, NO_LOC, 0); return; }
-  for (const [loc, v] of locs) if (v !== 0) setCount(a, loc, 0);
+  if (!locs.length) { setCount(a, loc || NO_LOC, 0); return; }
+  for (const [l, v] of locs) if (v !== 0) setCount(a, l, 0);
 }
 
 /** A barcode that is not in the article list: keep it with a count and a note. */

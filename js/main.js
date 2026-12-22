@@ -1,10 +1,11 @@
 // Start of the app: link the phone (setup link or koppelcode), load what is cached, show the right screen.
 
-import { h, nf, plural, confirmDialog, alertDialog, fill } from './ui.js';
+import { h, confirmDialog, alertDialog, closeSheets, fill, onSheetClosed } from './ui.js';
 import * as cfg from './config.js';
 import { errorText, ApiError } from './api.js';
-import { S, subscribe, loadLocal, start, pendingCount, clearCaches } from './store.js';
-import { parseRoute } from './nav.js';
+import { S, subscribe, loadLocal, start, clearCaches } from './store.js';
+import { entered, parseRoute, startTrail, track } from './nav.js';
+import { bottomBar, frame, refreshSync, restButtons } from './parts.js';
 import { unlockAudio } from './sound.js';
 import * as welkom from './screens/welkom.js';
 import * as koppelen from './screens/koppelen.js';
@@ -42,47 +43,39 @@ function useKoppelcode(code) {
 let cleanup = null;
 let linked = false;
 
-function message(title, text, button) {
-  fill(app, h('div', { class: 'screen' },
-    h('div', null, h('h1', null, title), h('p', { class: 'sub', style: 'font-size:16px', 'data-t': 'bericht' }, text)),
-    button || null));
+function message(title, text, reload = false) {
+  const bar = bottomBar({ slot: false });
+  if (reload) bar.button({ text: 'Herlaad', key: 'herlaad', primary: true, onclick: () => location.reload() });
+  fill(app, frame(bar, [h('div', { class: 'heading top' }, h('h1', null, title), h('p', { class: 'sub', 'data-t': 'bericht' }, text))]));
 }
 
 function render() {
   if (!linked) return;
+  track();
+  closeSheets();
   if (cleanup) { try { cleanup(); } catch (e) { console.error(e); } cleanup = null; }
   const route = parseRoute(location.hash);
   let name = route.name in SCREENS ? route.name : '';
   if (!cfg.getNaam().trim() && name !== 'koppelen') name = 'welkom'; // first of all: who is counting
   window.scrollTo(0, 0);
+  entered(name);
+  restButtons();
   try {
     cleanup = SCREENS[name](app, route) || null;
   } catch (e) {
     console.error(e);
-    message('Voorraadtelling', 'Er ging iets mis op dit scherm. Herlaad de pagina.',
-      h('button', { class: 'btn primary', onclick: () => location.reload() }, 'Herlaad'));
+    message('Voorraadtelling', 'Er ging iets mis op dit scherm. Herlaad de pagina.', true);
   }
 }
 
-// ---------- status line at the top ----------
+// ---------- line at the top, only for the two things that need a person ----------
+// Everything else about saving is in the sync state at the top right of every screen.
 
 function renderBanner() {
-  let text = '';
-  let error = false;
-  const wait = pendingCount();
-  if (S.storageError) {
-    text = 'Bewaren op deze telefoon lukt niet. Houd deze pagina open tot alles verstuurd is.'; error = true;
-  } else if (S.net === 'sleutel') {
-    text = errorText(new ApiError('sleutel')); error = true;
-  } else if (S.net === 'verbinding') {
-    text = wait ? `Geen verbinding. ${nf(wait)} ${plural(wait, 'telling wordt', 'tellingen worden')} bewaard op deze telefoon.`
-      : 'Geen verbinding. Je kunt doortellen, alles wordt bewaard.';
-  } else if (S.net === 'api') {
-    text = 'De server geeft een fout. Tellingen worden bewaard en later opnieuw verstuurd.';
-  }
+  const text = S.storageError ? 'Bewaren op deze telefoon lukt niet. Houd deze pagina open tot alles verstuurd is.'
+    : S.net === 'sleutel' ? errorText(new ApiError('sleutel')) : '';
   banner.hidden = !text || !linked;
-  banner.textContent = text;
-  banner.classList.toggle('error', error);
+  if (banner.textContent !== text) banner.textContent = text;
 }
 
 // ---------- start-up ----------
@@ -121,7 +114,9 @@ async function boot() {
   const open = resumeRuns();
   if (open && cfg.getNaam().trim()) history.replaceState(null, '', location.pathname + location.search + (open === 'telling' ? '#/controle' : '#/afsluiten'));
   window.addEventListener('hashchange', render);
-  subscribe(renderBanner);
+  subscribe(() => { renderBanner(); refreshSync(); });
+  onSheetClosed(restButtons);
+  startTrail();
   render();
   renderBanner();
   start();
@@ -148,6 +143,5 @@ if ('serviceWorker' in navigator) {
 
 boot().catch((e) => {
   console.error(e);
-  message('Voorraadtelling', 'De app kon niet starten. Herlaad de pagina.',
-    h('button', { class: 'btn primary', onclick: () => location.reload() }, 'Herlaad'));
+  message('Voorraadtelling', 'De app kon niet starten. Herlaad de pagina.', true);
 });

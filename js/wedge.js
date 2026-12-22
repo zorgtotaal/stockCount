@@ -28,6 +28,8 @@ export function listenForScanner(onScan, isActive = () => true) {
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && typeof el.value === 'string' && el.value.endsWith(code)) {
         el.value = el.value.slice(0, -code.length);
         el.dispatchEvent(new Event('input', { bubbles: true }));
+      } else if (el && el !== document.body) {
+        el.blur(); // the scanner counts as a keyboard: without this the last tapped button gets a focus ring
       }
       onScan(code);
       return;
