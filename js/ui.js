@@ -141,11 +141,11 @@ export const sheetText = (text) => (text ? h('p', { class: 'muted' }, text) : nu
 const cancelButton = (close, text = 'Annuleren') => h('button', { class: 'btn', 'data-t': 'dialog-cancel', onclick: () => close(null) }, text);
 
 /** Yes/no question. Resolves true only when the confirm button is pressed. */
-export function confirmDialog({ title, text, ok = 'Ja', danger = false }) {
+export function confirmDialog({ title, text, ok = 'Ja', danger = false, okFirst = danger }) {
   return openSheet(title, (d, close) => {
     const okBtn = h('button', { class: 'btn ' + (danger ? 'danger' : 'primary'), 'data-t': 'dialog-ok', onclick: () => close(true) }, ok);
     const cancelBtn = cancelButton(close);
-    put(d, sheetText(text), danger ? sheetButtons(okBtn, cancelBtn) : sheetButtons(cancelBtn, okBtn));
+    put(d, sheetText(text), okFirst ? sheetButtons(okBtn, cancelBtn) : sheetButtons(cancelBtn, okBtn));
     return cancelBtn; // the safe choice gets the focus
   }).then((v) => v === true);
 }

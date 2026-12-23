@@ -6,13 +6,13 @@ import { h, promptDialog, dialogOpen, howMany, fill } from '../ui.js';
 import { icon } from '../icons.js';
 import * as cfg from '../config.js';
 import {
-  subscribe, article, lookupCode, addCount, setCount, countAt, locsOf, totalOf, statusOf, noteOf, setHeropen, undoScan, addUnknown,
+  subscribe, article, lookupCode, addCount, setCount, countAt, locsOf, totalOf, statusOf, noteOf, setHeropen, undoScan, addUnknown, isLocked,
 } from '../store.js';
 import { CameraScanner, cameraAvailable } from '../scanner.js';
 import { listenForScanner } from '../wedge.js';
 import { beepOk, beepCheck, beepUnknown, beepChoose, unlockAudio } from '../sound.js';
-import { markKlaar } from '../acties.js';
-import { articleCard, bottomBar, cardHead, countRow, frame, HERE, LOCKED, locBar, placeCard, topBar } from '../parts.js';
+import { markKlaar, takeIn } from '../acties.js';
+import { articleCard, bottomBar, cardHead, countRow, frame, HERE, LEFT_OUT, LOCKED, locBar, placeCard, topBar } from '../parts.js';
 import { cameFrom, go, takeNews, takePendingScan } from '../nav.js';
 
 // what was on the card, for the way back from the article screen or the location screen
@@ -155,8 +155,8 @@ export function mount(root) {
   }
 
   function count(a, code) {
-    // Finished article: the scan only shows what was counted, nothing is added.
-    if (statusOf(a.id) === 'geteld') {
+    // Finished, or left out of the count: the scan only shows the article, nothing is added.
+    if (isLocked(statusOf(a.id))) {
       beepCheck();
       show({ kind: 'art', id: a.id, code });
       flash('check');
@@ -212,15 +212,20 @@ export function mount(root) {
     const step = (d) => { msg = null; addCount(a, loc, d, code); };
     placeCard(cardHost, JSON.stringify(['art', a.id, code, n, status, total, elsewhere, noteOf(a.id), a.voorraad, a.naam, a.locatieSysteem]), () => articleCard({
       a, code, status,
-      rows: [{ loc, title: 'Geteld', sub: HERE(loc), n: status === 'niet' ? undefined : n || 0, onStep: step, onType: typeCount }],
+      rows: [{ loc, title: 'Geteld', sub: HERE(loc), n: status === 'niet' ? undefined : status === 'uit' ? n : n || 0, onStep: step, onType: typeCount }],
       total: elsewhere ? total : undefined,
-      counted: status === 'niet' ? undefined : total,
+      counted: status === 'niet' || status === 'uit' ? undefined : total,
       same: a.locatieSysteem === loc,
       link: h('a', { class: 'link', href: `#/artikel/${encodeURIComponent(a.id)}?van=scan`, 'data-t': 'open-artikel' }, 'Details', icon('right', 18)),
     }));
     if (status === 'geteld') {
       bar.message(LOCKED);
       bar.button({ text: 'Heropenen', key: 'heropen', onclick: () => { msg = { type: 'tekst', text: 'Heropend · scannen telt weer mee' }; setHeropen(a); } });
+      return;
+    }
+    if (status === 'uit') {
+      bar.message(LEFT_OUT);
+      bar.button({ text: 'Weer meetellen', key: 'meetellen', onclick: () => { msg = { type: 'tekst', text: 'Telt weer mee' }; takeIn(a); } });
       return;
     }
     bar.message(msg && msg.type === 'plus' ? { text: '+1 gescand', icon: 'check', action: { text: 'Ongedaan maken', key: 'ongedaan', onclick: undo } } : said);

@@ -36,6 +36,7 @@ let serverEvents = [];        // events as stored by the API, in its order
 const seenIds = new Set();    // event ids present in serverEvents
 let outbox = cfg.outboxLoad(); // [{s: seq, st: 'w' (waiting) | 'v' (sent, not yet seen in the list), a: ackedAt, ev}]
 let counts = new Map();       // option_id -> {locs: Map(loc -> value), klaar, hoofd, note, counted, teller, tijd}
+let restored = new Set();     // wipes that were taken back ('herstel'): they never happened
 let unknowns = [];            // 'onbekend' events: barcodes that are not in the article list
 let statsCache = null;
 
@@ -165,7 +166,7 @@ export const takesPart = (a) => a.voorraad <= drempel();
 
 function entry(id) {
   let c = counts.get(id);
-  if (!c) { c = { locs: new Map(), klaar: false, hoofd: '', note: '', counted: false, teller: '', tijd: '' }; counts.set(id, c); }
+  if (!c) { c = { locs: new Map(), klaar: false, hoofd: '', note: '', counted: false, teller: '', tijd: '', uit: false }; counts.set(id, c); }
   return c;
 }
 
@@ -198,7 +199,11 @@ function apply(ev) {
       if (c.hoofd === van) c.hoofd = naar;
       break;
     }
+    case 'meetellen':                        // 'nee': left out of the count; what was counted is kept, but does not count
+      if (ev.notitie === 'nee' || ev.notitie === 'ja') c.uit = ev.notitie === 'nee';
+      break;
     case 'wis': {                            // the note stays
+      if (restored.has(ev.event_id)) break;
       // with a location ('-' = counted without location) only that location is wiped; without one, or
       // when nothing is left, the article is not counted again
       const loc = normLoc(ev.locatie);
@@ -218,6 +223,9 @@ function apply(ev) {
 function rebuild() {
   counts = new Map();
   unknowns = [];
+  restored = new Set();
+  for (const ev of serverEvents) if (ev.type === 'herstel') restored.add(String(ev.notitie));
+  for (const o of outbox) if (o.ev.type === 'herstel') restored.add(String(o.ev.notitie));
   for (const ev of serverEvents) apply(ev);
   for (const o of outbox) if (!seenIds.has(o.ev.event_id)) apply(o.ev);
 }
@@ -225,9 +233,13 @@ function rebuild() {
 /** null when nothing is known about the article yet. */
 export const countOf = (id) => counts.get(String(id)) || null;
 
-/** 'niet' (not counted) | 'bezig' (orange: counted, not finished) | 'geteld' (green: finished) */
+/**
+ * 'niet' (not counted) | 'bezig' (orange: counted, not finished) | 'geteld' (green: finished) |
+ * 'uit' ("telt niet mee": left out of the count by hand, whatever was counted)
+ */
 export function statusOf(id) {
   const c = counts.get(String(id));
+  if (c && c.uit) return 'uit';
   if (!c || !c.counted) return 'niet';
   return c.klaar ? 'geteld' : 'bezig';
 }
@@ -278,14 +290,19 @@ export function mainLocation(id) {
 /** Barcodes that were scanned but are not in the article list (newest first). */
 export const unknownList = () => unknowns.slice().reverse();
 
-/** Progress over the articles that take part: {totaal, geteld, bezig, niet}. */
+/** Nothing can be counted on this article now: finished, or left out of the count. */
+export const isLocked = (status) => status === 'geteld' || status === 'uit';
+
+/** Progress over the articles that take part: {totaal, geteld, bezig, niet}. uit: left out by hand, not in totaal. */
 export function stats() {
   if (statsCache) return statsCache;
-  const st = { totaal: 0, geteld: 0, bezig: 0, niet: 0 };
+  const st = { totaal: 0, geteld: 0, bezig: 0, niet: 0, uit: 0 };
   for (const a of S.articles) {
+    const status = statusOf(a.id);
+    if (status === 'uit') { st.uit++; continue; }
     if (!takesPart(a)) continue;
     st.totaal++;
-    st[statusOf(a.id)]++;
+    st[status]++;
   }
   statsCache = st;
   return st;
@@ -305,8 +322,8 @@ function uuid() {
   return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}`;
 }
 
-function emit(type, fields) {
-  const ev = {
+function makeEvent(type, fields) {
+  return {
     event_id: uuid(),
     tijd_telefoon: new Date().toISOString(),
     teller: cfg.getNaam(),
@@ -320,6 +337,10 @@ function emit(type, fields) {
     ...(fields.locatie === NO_LOC && type !== 'hoofdlocatie' && type !== 'wis' ? { locatie: '' } : {}),
     toestel: cfg.getToestel(),
   };
+}
+
+function emit(type, fields) {
+  const ev = makeEvent(type, fields);
   const o = { s: cfg.nextSeq(), st: 'w', a: 0, ev };
   if (!cfg.outboxPut(o)) S.storageError = true;
   outbox.push(o);
@@ -327,6 +348,24 @@ function emit(type, fields) {
   notify();
   scheduleFlush(0);
   return ev;
+}
+
+/**
+ * Many events at once, [[type, fields], ...], in this order: all of them are stored on this phone or
+ * none (false: they do not fit). Sending goes on by itself, in batches of BATCH.
+ */
+function emitAll(list) {
+  const made = [];
+  for (const [type, fields] of list) {
+    const o = { s: cfg.nextSeq(), st: 'w', a: 0, ev: makeEvent(type, fields) };
+    if (!cfg.outboxPut(o)) { for (const m of made) cfg.outboxRemove(m.ev.event_id); return false; }
+    made.push(o);
+  }
+  for (const o of made) outbox.push(o);
+  if (made.some((o) => o.ev.type === 'herstel')) rebuild(); else for (const o of made) apply(o.ev);
+  notify();
+  scheduleFlush(0);
+  return made.map((o) => o.ev);
 }
 
 const ref = (a, barcode) => ({ option_id: a.rawId, barcode: barcode || a.barcode || a.ean || '' });
@@ -354,6 +393,17 @@ export const setNote = (a, text) => emit('notitie', { ...ref(a), notitie: String
  * unknown type but does nothing with it, so the app only makes these events when the API says so.
  */
 export const canDo = (type) => Array.isArray(S.meta.functies) && S.meta.functies.includes(type);
+
+// ---------- many articles at once; each returns false when it does not fit on this phone ----------
+
+/** "Telt niet mee" (mee = false) and "Weer meetellen" (mee = true). Only when canDo('meetellen'). */
+export const setMeetellen = (list, mee) => emitAll(list.map((a) => ['meetellen', { ...ref(a), notitie: mee ? 'ja' : 'nee' }])) !== false;
+export const finishAll = (list) => emitAll(list.map((a) => ['klaar', ref(a)])) !== false;
+export const reopenAll = (list) => emitAll(list.map((a) => ['heropen', ref(a)])) !== false;
+/** Wipe whole articles. Returns what restoreAll() needs to take it back. Only when canDo('herstel'). */
+export const wipeAll = (list) => emitAll(list.map((a) => ['wis', { ...ref(a), aantal: totalOf(a.id), notitie: wipeText(locsOf(a.id)) }]));
+/** The wipes never happened: numbers, and the time and name of the counts, are what they were. */
+export const restoreAll = (wipes) => emitAll(wipes.map((w) => ['herstel', { option_id: w.option_id, barcode: w.barcode, notitie: w.event_id }])) !== false;
 
 /** Everything counted at `van` lies at `naar`. The time of the count stays what it was. */
 export function moveCount(a, van, naar) {

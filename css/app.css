@@ -300,6 +300,10 @@ h1 { margin: 0; font-size: 24px; line-height: 30px; font-weight: 700; overflow-w
 .search > .icon { position: absolute; left: 14px; top: 14px; color: var(--muted); pointer-events: none; }
 .search .field { padding-left: 42px; }
 .filters { display: flex; justify-content: space-between; gap: 6px; }
+/* one line that scrolls sideways up to the edge of the screen, so the last one is seen to go on */
+.filters.scroll { justify-content: flex-start; margin: 0 calc(-1 * var(--side)); padding: 0 var(--side); overflow-x: auto; scrollbar-width: none; }
+.filters.scroll::-webkit-scrollbar { display: none; }
+.filters.scroll .filter { flex: none; padding: 0 11px; }
 .filters.wrap { flex-wrap: wrap; justify-content: flex-start; }
 .filter {
   height: 48px; padding: 0 12px; border-radius: 12px; border: 1.5px solid var(--ctrl); background: #FFFFFF; color: var(--ink);
@@ -312,6 +316,23 @@ h1 { margin: 0; font-size: 24px; line-height: 30px; font-weight: 700; overflow-w
   position: absolute; left: 0; right: 0; height: 76px; padding: 0 10px 0 16px; display: flex; align-items: center; gap: 8px;
   border-bottom: 1px solid var(--line); text-decoration: none; color: var(--ink);
 }
+/* a long press selects: no menu, no text selection and no dragged link of the phone itself */
+.vlist { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.item { -webkit-user-drag: none; -webkit-touch-callout: none; }
+.item > * { pointer-events: none; }
+.item[role=checkbox] { gap: 12px; padding: 0 16px 0 14px; cursor: pointer; }
+.item[aria-checked=true] { background: var(--slot); }
+.item .box {
+  width: 28px; height: 28px; flex: none; border: 2px solid var(--ctrl); border-radius: 8px; background: #FFFFFF; color: #FFFFFF;
+  display: flex; align-items: center; justify-content: center;
+}
+.item[aria-checked=true] .box { border-color: var(--ink); background: var(--ink); }
+.item[aria-checked=true] .box .icon { color: #FFFFFF; }
+/* the column of tick boxes: a finger that goes down here ticks rows, everywhere else the list scrolls */
+.strip { position: absolute; left: 0; top: 0; bottom: 0; width: 56px; z-index: 1; touch-action: none; cursor: pointer; }
+.topbar .stop { padding: 0 6px; border: 0; background: none; color: var(--accent); }
+.picked { font-size: 16px; line-height: 20px; font-weight: 700; }
+.choice.all { min-height: 48px; font-size: 15px; }
 .item:focus-visible { outline-offset: -4px; }
 .item > .icon { color: var(--muted); }
 .item .ln { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 26px; }
@@ -425,6 +446,7 @@ label.card { min-height: 60px; cursor: pointer; font-size: 15px; line-height: 20
   .stepper .sq { width: 48px; height: 48px; }
   .stepper .val { width: 48px; }
   .filter { padding: 0 9px; }
+  .filters.scroll .filter { padding: 0 9px; }
   .locbar { padding: 0 12px; }
   .locbar .where { gap: 8px; }
   .num { width: 68px; }

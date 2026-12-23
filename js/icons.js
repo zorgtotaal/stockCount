@@ -19,7 +19,9 @@ const ICONS = {
   wait: [['circle', { cx: 12, cy: 12, r: 8 }], P('M12 7.5V12l3 2')],
   alert: [['circle', { cx: 12, cy: 12, r: 8.5 }], P('M12 8v4.5M12 15.8h.01')],
   pin: [P('M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z'), ['circle', { cx: 12, cy: 10, r: 2.2 }]],
+  // left out of the count; 'nought' is the number 0
   zero: [['circle', { cx: 12, cy: 12, r: 8 }], P('M6.5 17.5l11-11')],
+  nought: [['rect', { x: 7, y: 4, width: 10, height: 16, rx: 5 }]],
   user: [['circle', { cx: 12, cy: 8, r: 4 }], P('M4.5 20c1-4 4-5.5 7.5-5.5s6.5 1.5 7.5 5.5')],
   dots: [['path', { d: 'M5 12h.01M12 12h.01M19 12h.01', 'stroke-width': 3.2 }]],
 };

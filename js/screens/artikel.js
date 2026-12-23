@@ -4,11 +4,11 @@ import { h, promptDialog, dialogOpen, howMany, locLabel, fill } from '../ui.js';
 import { icon } from '../icons.js';
 import * as cfg from '../config.js';
 import {
-  S, subscribe, article, addCount, setCount, locsOf, totalOf, statusOf, noteOf, setNote, setHeropen, takesPart,
+  S, subscribe, article, addCount, setCount, locsOf, totalOf, statusOf, noteOf, setNote, setHeropen, takesPart, isLocked,
 } from '../store.js';
-import { markAbsent, markKlaar, moreActions } from '../acties.js';
+import { markAbsent, markKlaar, moreActions, takeIn } from '../acties.js';
 import { listenForScanner } from '../wedge.js';
-import { articleCard, bottomBar, frame, LOCKED, placeCard, topBar } from '../parts.js';
+import { articleCard, bottomBar, frame, LEFT_OUT, LOCKED, placeCard, topBar } from '../parts.js';
 import { extraLocs, go, goBack, setPendingScan, takeNews } from '../nav.js';
 
 export function mount(root, route) {
@@ -54,7 +54,7 @@ export function mount(root, route) {
 
     const status = statusOf(id);
     const current = cfg.getLocatie();
-    const locked = status === 'geteld';
+    const locked = isLocked(status);
     const list = locsOf(id).slice();
     // lines: every counted location, then added ones, and the current location when nothing is counted yet
     if (!locked) for (const l of extra) if (!list.some(([x]) => x === l)) list.push([l, undefined]);
@@ -65,11 +65,11 @@ export function mount(root, route) {
     placeCard(cardHost, JSON.stringify([a.id, list, status, total, current, a.voorraad, a.naam, a.locatieSysteem, takesPart(a)]), () => articleCard({
       a, status, whole: true,
       rows: list.length ? list.map(([l, n]) => ({
-        loc: l, title: locLabel(l), sub: n !== undefined ? 'geteld' : l === current ? 'hier tel je nu' : 'nog niet geteld', n,
+        loc: l, title: locLabel(l), sub: n !== undefined ? 'geteld' : l === current && !locked ? 'hier tel je nu' : 'nog niet geteld', n,
         onStep: (d) => change(() => addCount(a, l, d)), onType: () => type(a, l, n),
       })) : [h('div', { class: 'countrow empty', 'data-t': 'geen-plek' }, 'Kies eerst een locatie om te tellen')],
       total: list.length > 1 && status !== 'niet' ? total : undefined,
-      counted: status === 'niet' ? undefined : total,
+      counted: status === 'niet' || status === 'uit' ? undefined : total,
       same: list.length === 1 && list[0][0] === a.locatieSysteem,
     }));
 
@@ -78,7 +78,10 @@ export function mount(root, route) {
     if (add.dataset.text !== text) { add.dataset.text = text; fill(add, icon('plus'), text); }
 
     const said = news ? { text: news, icon: 'check' } : null;
-    if (locked) {
+    if (status === 'uit') {
+      bar.message(LEFT_OUT);
+      bar.button({ text: 'Weer meetellen', key: 'meetellen', onclick: () => { news = 'Telt weer mee'; takeIn(a); } });
+    } else if (locked) {
       bar.message(LOCKED);
       bar.button({ text: 'Heropenen', key: 'heropen', onclick: () => { news = 'Heropend · scannen telt weer mee'; setHeropen(a); } });
     } else if (status === 'niet') {

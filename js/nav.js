@@ -22,6 +22,28 @@ export function track() {
   try { sessionStorage.setItem(TRAIL, JSON.stringify(trail)); } catch (e) { /* ignore */ }
 }
 
+// A state of a screen that the back button leaves (selecting in the list): one extra step in the
+// history with the same address, so nothing is drawn again.
+let layer = null;
+export function openLayer(onBack) {
+  at += 1;
+  trail.length = at;
+  trail[at] = location.hash;
+  history.pushState({ n: at }, '');
+  layer = onBack;
+}
+/** Leave it from the screen itself (back = true), or because another screen opened. */
+export function closeLayer(back) {
+  if (!layer) return;
+  layer = null;
+  if (back) history.back();
+}
+window.addEventListener('popstate', () => {
+  if (!history.state || typeof history.state.n !== 'number') return;
+  at = history.state.n;
+  if (layer) { const fn = layer; layer = null; fn(); }
+});
+
 /** At start-up: a page without a place in the trail starts a new one. */
 export function startTrail() {
   if (!(history.state && typeof history.state.n === 'number')) trail = [];

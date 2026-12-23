@@ -209,9 +209,9 @@ window.addEventListener('beforeunload', (e) => { if (sending()) { e.preventDefau
 
 // ---------- helpers for showing rows ----------
 
-const ORDER = { wijzigen: 0, overgeslagen: 2, uitgesloten: 3, 'al verstuurd': 4, klopt: 5 };
+const ORDER = { wijzigen: 0, overgeslagen: 2, 'telt niet mee': 3, uitgesloten: 4, 'al verstuurd': 5, klopt: 6 };
 const needsWork = (r) => r.actie === 'wijzigen' || r.locatie_actie === 'wijzigen';
-const rank = (r) => (needsWork(r) ? (r.actie === 'wijzigen' ? 0 : 1) : ORDER[r.actie] ?? 6);
+const rank = (r) => (needsWork(r) ? (r.actie === 'wijzigen' ? 0 : 1) : ORDER[r.actie] ?? 7);
 
 function artnrOf(r) {
   if (r.artikelnummer) return String(r.artikelnummer);
@@ -310,7 +310,7 @@ function sendingCard(f) {
 
 // ---------- screen: Controle en versturen ----------
 
-const FILTERS = [['alles', 'Alles'], ['wijzigt', 'Wijzigt'], ['klopt', 'Klopt al'], ['al verstuurd', 'Al verstuurd'], ['uitgesloten', 'Uitgesloten'], ['overgeslagen', 'Overgeslagen']];
+const FILTERS = [['alles', 'Alles'], ['wijzigt', 'Wijzigt'], ['klopt', 'Klopt al'], ['al verstuurd', 'Al verstuurd'], ['telt niet mee', 'Telt niet mee'], ['uitgesloten', 'Uitgesloten'], ['overgeslagen', 'Overgeslagen']];
 const head = () => ['Art.nr.', 'Artikel', 'Locatie', cfg.systeemKop() + ' nu', 'Geteld', 'Wordt', 'Locatie ' + cfg.systeemWoord(), 'Locatie wordt', 'Toelichting'];
 
 function wordtText(r) {
@@ -319,10 +319,11 @@ function wordtText(r) {
 }
 /** Where it was counted; an older API writes "-" for a count without location. */
 const locatiesText = (r) => (r.locaties ? String(r.locaties).split(', ').map((x) => x.replace(/^-: /, 'geen locatie: ')).join(', ') : 'geen');
+const countedText = (r) => (int(r.geteld) !== null ? nf(int(r.geteld)) : 'niet geteld');
 function locWordtText(r) { return r.locatie_actie === 'wijzigen' ? String(r.locatie_wordt || '') : ''; }
 
 function controleValues(r) {
-  return [artnrOf(r), artikelText(r), locatiesText(r), int(r.systeem_nu) ?? '', int(r.geteld) ?? 'niet geteld',
+  return [artnrOf(r), artikelText(r), locatiesText(r), int(r.systeem_nu) ?? '', int(r.geteld) ?? countedText(r),
     r.actie === 'wijzigen' || r.actie === 'klopt' ? int(r.wordt) ?? '' : 'blijft',
     String(r.locatie_systeem || ''), locWordtText(r), String(r.toelichting || '')];
 }
@@ -435,7 +436,7 @@ export function mountControle(root) {
 
   let sendButton = null;     // made together with the preview
   function preview() {
-    const count = { wijzigen: 0, klopt: 0, 'al verstuurd': 0, uitgesloten: 0, overgeslagen: 0 };
+    const count = { wijzigen: 0, klopt: 0, 'al verstuurd': 0, 'telt niet mee': 0, uitgesloten: 0, overgeslagen: 0 };
     let labels = 0;
     for (const r of f.rows) { if (r.actie in count) count[r.actie]++; if (r.locatie_actie === 'wijzigen') labels++; }
     const work = f.rows.filter(needsWork).length;
@@ -448,7 +449,7 @@ export function mountControle(root) {
       h('td', { class: 'b full' }, String(r.naam ?? ''), r.variant ? h('span', { class: 'v' }, r.variant) : null),
       td('Geteld op', locatiesText(r)),
       td(cfg.systeemKop() + ' nu', int(r.systeem_nu) === null ? '' : nf(int(r.systeem_nu)), 'r'),
-      td('Geteld', int(r.geteld) === null ? 'niet geteld' : nf(int(r.geteld)), 'r'),
+      td('Geteld', countedText(r), 'r'),
       td('Wordt', wordtText(r), 'r bb'),
       td('Locatie ' + cfg.systeemWoord(), String(r.locatie_systeem || 'geen'), 'nw'),
       td('Locatie wordt', locWordtText(r), 'bb nw'),
@@ -460,11 +461,12 @@ export function mountControle(root) {
         tile('', count.klopt, 'Klopt al', 'klopt'),
         tile('', count['al verstuurd'], 'Al verstuurd', 'al-verstuurd'),
         tile('', f.telling.niet_geteld ?? stats().niet, 'Nog niet geteld, blijft', 'niet-geteld'),
+        tile('', count['telt niet mee'], 'Telt niet mee, blijft', 'telt-niet-mee'),
         tile('', count.uitgesloten, 'Uitgesloten', 'uitgesloten'),
         tile(count.overgeslagen ? 'orange' : '', count.overgeslagen, 'Overgeslagen', 'overgeslagen')),
       labels ? h('div', { class: 'small muted', 'data-t': 'locaties-regel' }, `Bij ${nf(labels)} ${plural(labels, 'artikel', 'artikelen')} wijzigt ook de locatie in ${cfg.systeem()}`) : null,
       h('div', { class: 'filters wrap' }, FILTERS.map(([key, text]) => h('button', {
-        class: 'filter', 'data-t': 'filter-' + key.replace(' ', '-'), 'aria-pressed': String(f.filter === key),
+        class: 'filter', 'data-t': 'filter-' + key.replace(/ /g, '-'), 'aria-pressed': String(f.filter === key),
         onclick: () => { f.filter = key; f.limit = PAGE; render(); },
       }, text))),
       h('div', { class: 'card flush' },
@@ -491,7 +493,7 @@ export function mountControle(root) {
         + 'Dit kan niet ongedaan worden gemaakt.',
       ok: `Ja, verstuur ${label}`,
     });
-    if (ok) sendLoop(f);
+    if (ok && await allSaved()) sendLoop(f);
   }
 
   onChange = render;
@@ -501,6 +503,13 @@ export function mountControle(root) {
   if (f.fase === 'voorbeeld' && Date.now() - f.at > PREVIEW_VALID_MS) reset(f);
   pull();
   return () => { onChange = null; unsub(); };
+}
+
+/** What was last chosen on this phone ("telt niet mee") must be known before anything is sent. */
+async function allSaved() {
+  if (!pendingCount() || await flushAll(15000)) return true;
+  await alertDialog({ title: 'Nog niet verstuurd', text: `Er ${plural(pendingCount(), 'wacht', 'wachten')} nog ${nf(pendingCount())} ${plural(pendingCount(), 'telling', 'tellingen')} op verbinding op deze telefoon. Probeer het opnieuw als er verbinding is.` });
+  return false;
 }
 
 // ---------- screen: Telling afsluiten ----------
@@ -530,10 +539,12 @@ export function mountAfsluiten(root) {
     if (f.error) parts.push(h('div', { class: 'card error', 'data-t': 'fout' }, f.error));
 
     if (f.fase === 'start') {
+      const out = stats().uit;
       button = { text: 'Lijst maken', key: 'lijst-maken', primary: true, onclick: () => startPreview(f) };
       parts.push(h('div', { class: 'card col gap8' },
         h('div', { class: 'title' }, 'Maak eerst de lijst'),
-        h('div', { class: 'small muted' }, `Je krijgt een lijst van alle artikelen die niet geteld zijn en nu nog voorraad hebben in ${cfg.systeem()}. Pas na jouw akkoord gaan die naar 0`)));
+        h('div', { class: 'small muted' }, `Je krijgt een lijst van alle artikelen die niet geteld zijn en nu nog voorraad hebben in ${cfg.systeem()}. Pas na jouw akkoord gaan die naar 0`),
+        out ? h('div', { class: 'small muted', 'data-t': 'telt-niet-mee-regel' }, `${nf(out)} ${plural(out, 'artikel telt', 'artikelen tellen')} niet mee en ${plural(out, 'blijft', 'blijven')} zoals ${plural(out, 'het', 'ze')} in ${cfg.systeem()} ${plural(out, 'staat', 'staan')}`) : null));
     } else if (f.fase === 'controle') {
       const r = f.run;
       const text = r && Number(r.totaal) > 0 ? `Lijst maken: ${nf(Number(r.gedaan) || 0)} van ${nf(Number(r.totaal))}` : 'Lijst maken…';
@@ -557,11 +568,11 @@ export function mountAfsluiten(root) {
 
   let sendButton = null;     // made together with the preview
   function preview() {
-    const count = { wijzigen: 0, uitgesloten: 0, overgeslagen: 0 };
+    const count = { wijzigen: 0, 'telt niet mee': 0, uitgesloten: 0, overgeslagen: 0 };
     for (const r of f.rows) if (r.actie in count) count[r.actie]++;
     const n = count.wijzigen;
-    const all = typeof f.telling.niet_geteld === 'number' ? f.telling.niet_geteld : f.rows.length;
-    const zero = Math.max(0, all - f.rows.length);     // not counted and already 0: not in the list
+    const all = typeof f.telling.niet_geteld === 'number' ? f.telling.niet_geteld : f.rows.length - count['telt niet mee'];
+    const zero = Math.max(0, all - (f.rows.length - count['telt niet mee']));     // not counted and already 0: not in the list
     const bezig = Number(f.telling.bezig) || 0;
     const sorted = f.rows.slice().sort((a, b) => rank(a) - rank(b));
     const blocked = bezig > 0;
@@ -582,6 +593,7 @@ export function mountAfsluiten(root) {
         tile('', Math.max(0, all - count.uitgesloten), 'Niet geteld', 'niet-geteld'),
         tile('orange', n, 'Gaat naar 0', 'naar-0'),
         tile('', zero, 'Staat al op 0', 'al-0'),
+        tile('', count['telt niet mee'], 'Telt niet mee, blijft', 'telt-niet-mee'),
         tile('', count.uitgesloten, 'Boven de drempel, blijft', 'uitgesloten'),
         count.overgeslagen ? tile('', count.overgeslagen, 'Overgeslagen, blijft', 'overgeslagen') : null),
       blocked ? h('div', { class: 'card warn col gap12', 'data-t': 'nog-bezig' },
@@ -628,7 +640,7 @@ export function mountAfsluiten(root) {
       ok: `Ja, zet ${nf(n)} op 0`,
       danger: true,
     });
-    if (ok) sendLoop(f);
+    if (ok && await allSaved()) sendLoop(f);
   }
 
   onChange = render;

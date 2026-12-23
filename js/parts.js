@@ -6,7 +6,7 @@ import { h, nf, signed, fill, plural, locLabel } from './ui.js';
 import { icon } from './icons.js';
 import * as cfg from './config.js';
 import { NO_LOC } from './loc.js';
-import { S, pendingCount, takesPart, noteOf } from './store.js';
+import { S, pendingCount, takesPart, noteOf, isLocked } from './store.js';
 import { goBack } from './nav.js';
 
 // ---------- frame ----------
@@ -100,15 +100,17 @@ function rest(btn) {
 
 /**
  * bar.message({text, icon, dark, action: {text, key, onclick}} or null) fills the slot; its height is
- * always reserved. bar.button({text, key, primary, onclick, disabled} or null) sets the button.
+ * always reserved (reserve = false: only when there is a message, above a list). bar.button({text, key, primary, onclick, disabled, same} or null) sets the button;
+ * same: it is still the same button when only its text changes, so it does not rest again.
  */
-export function bottomBar({ slot = true } = {}) {
+export function bottomBar({ slot = true, reserve = true } = {}) {
   let msg = null;
   let now = null;
   let sig = '';
   const slotEl = slot ? h('div', { class: 'slot', role: 'status', 'data-t': 'melding' }) : null;
   const btn = h('button', { class: 'btn', onclick: () => { if (now) now.onclick(); } });
   btn.hidden = true;
+  if (slot && !reserve) slotEl.hidden = true;
   return {
     el: h('div', { class: 'bottom' }, slotEl, btn),
     message(m) {
@@ -116,6 +118,7 @@ export function bottomBar({ slot = true } = {}) {
       msg = m;
       if (s === sig) return;
       sig = s;
+      if (!reserve) slotEl.hidden = !m;
       slotEl.className = 'slot' + (m ? (m.dark ? ' dark' : ' on') : '');
       fill(slotEl, m ? [
         h('span', { class: 'txt' }, m.icon ? icon(m.icon, 18) : null, h('span', { 'data-t': 'melding-tekst' }, m.text)),
@@ -130,13 +133,15 @@ export function bottomBar({ slot = true } = {}) {
       btn.dataset.t = b.key;
       btn.disabled = !!b.disabled;
       if (btn.textContent !== b.text) btn.textContent = b.text;
-      const id = b.key + ' ' + b.text;
+      const id = b.key + ' ' + (b.same ? '' : b.text);
       if (id !== lastButton) { lastButton = id; restUntil = performance.now() + REST_MS; }
       rest(btn);
     },
   };
 }
 
+/** The message on an article that is left out of the count, and on a finished one. */
+export const LEFT_OUT = { text: 'Telt niet mee · scannen telt niet mee', icon: 'zero', dark: true };
 export const LOCKED = { text: 'Afgerond · scannen telt niet mee', icon: 'lock', dark: true };
 
 // ---------- article card ----------
@@ -145,6 +150,7 @@ export const PILL = {
   niet: () => h('span', { class: 'pill', 'data-t': 'status' }, 'Niet geteld'),
   bezig: () => h('span', { class: 'pill orange', 'data-t': 'status' }, 'Bezig'),
   geteld: () => h('span', { class: 'pill green', 'data-t': 'status' }, 'Afgerond'),
+  uit: () => h('span', { class: 'pill dark', 'data-t': 'status' }, 'Telt niet mee'),
 };
 
 /** Square button for minus and plus. */
@@ -193,9 +199,9 @@ function refStrip(a, total, same) {
  * such line); counted: what the difference is made with (undefined: not counted).
  */
 export function articleCard({ a, status, rows, total, counted, same, link = null, code = '', whole = false }) {
-  const locked = status === 'geteld';
+  const locked = isLocked(status);
   const pills = [PILL[status](),
-    takesPart(a) ? null : h('span', { class: 'pill dark', 'data-t': 'boven-drempel' }, 'Telt niet mee'),
+    takesPart(a) || status === 'uit' ? null : h('span', { class: 'pill dark', 'data-t': 'boven-drempel' }, 'Boven drempel'),
     noteOf(a.id) && !whole ? h('span', { class: 'pill', 'data-t': 'kaart-notitie' }, 'Notitie') : null];
   return h('div', { class: 'card art' + (whole ? ' whole' : ''), 'data-t': 'artikelkaart', 'data-id': a.id, 'data-status': status },
     cardHead(pills, a.naam, [a.variant, code || a.barcode || a.ean || 'geen barcode'].filter(Boolean).join(' · '), link),
