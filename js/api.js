@@ -71,7 +71,9 @@ export const api = {
   postEvents: (events) => call('events', { body: { events } }),
   drempel: (drempel, teller) => call('drempel', { body: { drempel, teller } }),
   controle: (soort, teller) => call('controle', { body: { soort, teller } }),
-  versturen: (run_id, teller) => call('versturen', { body: { run_id, teller } }),
+  // One batch takes about half a minute on the server: wait well past that, or the phone gives up
+  // on a batch that is still running and then waits before asking again.
+  versturen: (run_id, teller) => call('versturen', { body: { run_id, teller }, timeout: 150000 }),
   run: (run_id) => call('run', { params: { run_id } }),
   controleRijen: (run_id) => call('controle_rijen', { params: { run_id }, timeout: 90000 }),
   synclog: (run_id) => call('synclog', { params: { run_id }, timeout: 90000 }),

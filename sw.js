@@ -7,7 +7,7 @@
 // whole new shell into a new cache, takes over and deletes the old cache. Besides that every file
 // is fetched fresh from the site whenever there is connection, so an update is seen at once.
 
-const VERSION = 'v5';
+const VERSION = 'v6';
 const CACHE = 'voorraadtelling-' + VERSION;
 const SHELL = [
   './',
